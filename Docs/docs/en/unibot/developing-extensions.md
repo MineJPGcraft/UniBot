@@ -452,7 +452,7 @@ Extension id `Servers`; encapsulates server query, command execution, and messag
 | `check_online() -> bool` | Whether any server is online |
 | `execute(command) -> dict[str, str \| None]` | Execute a console command on all servers; returns `{name: result}`, `None` on failure |
 | `get_status(server) -> dict` | Get a single server's status (online, version, player count, CPU, memory, etc.) |
-| `get_player_list(server) -> tuple[list[str], int]` | Get a single server's player list and player cap |
+| `get_player_list(server) -> tuple[list[str], int]` | Get a single server's player list and player cap via the QueQiao `get_player_list` API |
 | `broadcast(message, except_server='') -> dict[str, None]` | Broadcast a message to all servers, optionally excluding a specific server |
 :::
 

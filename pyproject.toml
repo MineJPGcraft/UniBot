@@ -10,7 +10,7 @@ dependencies = [
     "tomlkit>=0.13.0",
     "packaging>=24.0",
     "nonebot2[fastapi]>=2.2.1",
-    "nonebot-adapter-minecraft>=1.8.2",
+    "nonebot-adapter-minecraft>=1.9.0",
     "nonebot-plugin-alconna>=0.62.0",
     "nonebot-plugin-uninfo>=0.11.0",
     # WebUI 管理面板（内置，不可关闭）：后端鉴权与系统监控依赖

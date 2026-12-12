@@ -29,7 +29,7 @@ UniBot's commands are parsed with [Alconna](https://github.com/ArcletProject/Alc
 
 ### `/list` — Online Players
 
-Query the online player lists of all connected servers, with support for specifying a server via a parameter.
+Query the online player lists of all connected servers, with support for specifying a server via a parameter. The player list is retrieved via QueQiao `get_player_list` by default.
 
 ```
 /list                # Query all servers

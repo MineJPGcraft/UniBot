@@ -1,6 +1,7 @@
 """Minecraft 服务器 API 服务测试。"""
 
 import asyncio
+from types import SimpleNamespace
 from typing import Any
 
 from Core.Builtin.Services import Servers
@@ -111,12 +112,29 @@ def test_execute_broadcast_collects_failures() -> None:
     assert results == {'good': '已执行 fake_command：OK', 'bad': None}
 
 
-def test_get_player_list_strips_color() -> None:
+def test_get_player_list_uses_api() -> None:
     class _ListBot(_Bot):
-        async def send_rcon_command(self, command: str) -> str:
-            return '§6There are §a3 of a max of §c10 players online: §balice, §dbob, §ecarol'
+        async def get_player_list(self) -> list[SimpleNamespace]:
+            return [SimpleNamespace(nickname='alice'), SimpleNamespace(nickname='bob'), SimpleNamespace(nickname='carol')]
+
+        async def get_status(self) -> SimpleNamespace:
+            return SimpleNamespace(server_list_ping=SimpleNamespace(players=SimpleNamespace(max=10)))
 
     players, max_players = asyncio.run(Servers.ServerService().get_player_list(_ListBot('survival')))  # pyright: ignore[reportArgumentType]
 
     assert players == ['alice', 'bob', 'carol']
     assert max_players == 10
+
+
+def test_get_player_list_failure_returns_empty() -> None:
+    class _FailBot(_Bot):
+        async def get_player_list(self) -> list[SimpleNamespace]:
+            raise RuntimeError('boom')
+
+        async def get_status(self) -> SimpleNamespace:
+            raise RuntimeError('boom')
+
+    players, max_players = asyncio.run(Servers.ServerService().get_player_list(_FailBot('survival')))  # pyright: ignore[reportArgumentType]
+
+    assert players == []
+    assert max_players == 0

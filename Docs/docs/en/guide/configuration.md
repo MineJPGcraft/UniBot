@@ -163,7 +163,8 @@ The admin panel (WebUI) is a **built-in feature** that is always enabled with th
 # Whitelist command name
 whitelist_command = "whitelist"
 
-# Compatible mode for retrieving the player list (listens to join/leave updates; may be inaccurate)
+# Compatible mode for retrieving the player list (uses QueQiao get_player_list by default;
+# when enabled, listens to join/leave updates for older servers without this API; may be inaccurate)
 list_compatible_mode = false
 ```
 

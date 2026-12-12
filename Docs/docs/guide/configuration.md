@@ -161,7 +161,8 @@ ONEBOT_WS_URLS=["ws://127.0.0.1:6700"]
 # 白名单指令名称
 whitelist_command = "whitelist"
 
-# 获取玩家列表的兼容模式（监听玩家进出更新，可能不准确）
+# 获取玩家列表的兼容模式（默认用鹊桥 get_player_list 接口；开启后监听玩家进出更新，
+# 适用于不支持该接口的旧版服务端，可能不准确）
 list_compatible_mode = false
 ```
 

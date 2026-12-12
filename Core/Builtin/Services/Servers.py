@@ -1,7 +1,6 @@
 """内置服务：Minecraft 服务器交互。"""
 
 import asyncio
-import re
 from collections.abc import Awaitable, Callable, Coroutine
 from functools import wraps
 from typing import Any, Concatenate, ParamSpec, TypeVar, override
@@ -125,23 +124,22 @@ class ServerService(Service):
         }
 
     async def get_player_list(self, server: Bot) -> tuple[list[str], int]:
-        """通过 RCON 指令获取并解析服务器玩家列表。"""
-        try:
-            result = await server.send_rcon_command(command='list')
-        except Exception as error:
-            logger.warning(f'Failed to get player list of server [{server.self_id}]: {error}')
-            return [], 0
-        result = strip_minecraft_color(result) if result else result
-        if not result:
+        """通过鹊桥 get_player_list 接口获取在线玩家列表与人数上限。"""
+        player_result, status_result = await asyncio.gather(
+            server.get_player_list(),
+            server.get_status(),
+            return_exceptions=True,
+        )
+        if isinstance(player_result, BaseException):
+            logger.warning(f'Failed to get player list of server [{server.self_id}]: {player_result}')
             return [], 0
 
-        match = re.search(r'^There are \d+ of (?:a )?max(?: of)? (\d+) players online:\s*(.*)$', result.strip())
-        if match is None:
-            logger.warning(f'Failed to parse player list of server [{server.self_id}]: {result}')
-            return [], 0
-        max_players = int(match.group(1))
-        players = [player.strip() for player in match.group(2).split(',') if player.strip()]
-        return players, max_players
+        max_players = 0
+        if not isinstance(status_result, BaseException):
+            player_status = status_result.server_list_ping.players
+            if player_status:
+                max_players = int(player_status.max)
+        return [player.nickname for player in player_result], max_players
 
     @collect_results
     async def broadcast(self, server: Bot, message: Message | str, except_server: str = '') -> None:

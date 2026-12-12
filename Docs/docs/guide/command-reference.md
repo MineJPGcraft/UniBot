@@ -29,7 +29,7 @@ UniBot 的指令基于 [Alconna](https://github.com/ArcletProject/Alconna) 解�
 
 ### `/list` — 在线玩家
 
-查询所有已连接服务器的在线玩家列表，支持通过参数指定服务器。
+查询所有已连接服务器的在线玩家列表，支持通过参数指定服务器。玩家列表默认通过鹊桥 `get_player_list` 接口获取。
 
 ```
 /list                # 查询所有服务器

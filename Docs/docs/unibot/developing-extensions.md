@@ -456,7 +456,7 @@ if player_service is None:
 | `check_online() -> bool` | 是否有服务器在线 |
 | `execute(command) -> dict[str, str \| None]` | 向所有服务器执行控制台指令，返回 `{名称: 结果}`，失败为 `None` |
 | `get_status(server) -> dict` | 获取单台服务器状态（在线、版本、人数、CPU、内存等） |
-| `get_player_list(server) -> tuple[list[str], int]` | 获取单台服务器玩家列表与人数上限 |
+| `get_player_list(server) -> tuple[list[str], int]` | 通过鹊桥 `get_player_list` 接口获取单台服务器玩家列表与人数上限 |
 | `broadcast(message, except_server='') -> dict[str, None]` | 向所有服务器广播消息，可排除指定服务器 |
 :::
 

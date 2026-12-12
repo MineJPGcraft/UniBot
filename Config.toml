@@ -58,7 +58,8 @@ sync_message_between_servers = false
 sync_sensitive_words = ["敏感词", "你妈", "色图"]
 
 # 获取玩家列表的兼容模式。
-# 开启后通过监听玩家进入和离开来更新玩家列表，但可能并不准确。
+# 默认通过鹊桥 get_player_list 接口获取；开启后改为监听玩家进入和离开更新列表，
+# 适用于不支持该接口的旧版服务端，但可能并不准确。
 list_compatible_mode = false
 
 # 白名单的指令，默认为 whitelist 指令。
