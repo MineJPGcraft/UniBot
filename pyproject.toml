@@ -75,6 +75,3 @@ index-url = "https://mirrors.huaweicloud.com/repository/pypi/simple"
 [[tool.nonebot.adapters]]
 name = "Minecraft"
 module_name = "nonebot.adapters.minecraft"
-[[tool.nonebot.adapters]]
-name = "OneBot V11"
-module_name = "nonebot.adapters.onebot.v11"
