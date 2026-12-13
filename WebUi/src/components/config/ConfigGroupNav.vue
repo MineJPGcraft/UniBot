@@ -16,7 +16,7 @@ defineProps({
   changedKeys: { type: Set, default: () => new Set() },
 })
 
-defineEmits(['select'])
+const emit = defineEmits(['select'])
 
 /** 条目是否需要黄点：直接命中 changedIds，或组内存在改动字段 */
 function is_changed(item, changed_ids, changed_keys) {

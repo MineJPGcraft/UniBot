@@ -5,6 +5,14 @@ from pydantic import BaseModel, model_validator
 from Core.Constants import CONFIG_TOML_PATH
 
 
+def _merge_unique(*groups: list[str]) -> list[str]:
+    """按顺序合并多组用户标识并去重（保留首次出现顺序）。"""
+    merged: list[str] = []
+    for group in groups:
+        merged.extend(str(item) for item in group if str(item) not in merged)
+    return merged
+
+
 class ImageConfig(BaseModel):
     mode: bool = False
     # 当前使用的渲染引擎 name（大小写不敏感）；留空时按模板声明的渲染引擎自动协商
@@ -23,10 +31,12 @@ class Config(BaseModel):
     superusers: list[str] = []
     command_start: list[str] = ['.']
 
-    # 自定义配置（从 config.toml 读取）
+    # 自定义配置（从 Config.toml 读取）
     language: str = 'zh'
     bot_prefix: str = ''
     admin_superusers: bool = True
+    # Config.toml 维护的超级用户，与 .env 的 SUPERUSERS 合并生效（见 all_superusers）
+    bot_superusers: list[str] = []
 
     command_groups: list[str] = []
     message_groups: list[str] = []
@@ -57,6 +67,11 @@ class Config(BaseModel):
     image: ImageConfig = ImageConfig()
     telemetry: TelemetryConfig = TelemetryConfig()
 
+    @property
+    def all_superusers(self) -> list[str]:
+        """生效的超级用户：.env 的 SUPERUSERS 与 Config.toml 的 bot_superusers 合并去重。"""
+        return _merge_unique(self.superusers, self.bot_superusers)
+
     @model_validator(mode='after')
     def normalize(self):
         if self.language not in ('zh', 'en'):
@@ -68,15 +83,19 @@ class Config(BaseModel):
 def _merge_toml(content: str) -> dict:
     """解析 Config.toml 文本内容，并合并到模型默认值上。
 
-    优先级：Config.toml > .env / 环境变量 > 模型默认值。
+    优先级：Config.toml > .env / 环境变量 > 模型默认值；超级用户例外，
+    .env 的 SUPERUSERS 与 Config.toml 的 superusers / bot_superusers 合并生效。
     基础层取自 NoneBot 全局配置（get_driver().config），它已包含 .env / 环境变量
     注入的框架字段（port / superusers / command_start 等），但不会对自定义字段
     （如 language）做校验，因此不会因系统环境变量（如 Debian 的 LANGUAGE）污染
     自定义字段而在合并前崩溃。
     """
-    merged = get_driver().config.model_dump()
-    merged.update(tomlkit.parse(content))
-    return merged
+    base = get_driver().config.model_dump()
+    parsed = tomlkit.parse(content)
+    # 历史版本可能在 Config.toml 里写过 superusers：与 .env 合并生效，而非覆盖
+    if parsed.get('superusers'):
+        parsed['superusers'] = _merge_unique(base.get('superusers', []), parsed['superusers'])
+    return {**base, **parsed}
 
 
 config = Config.model_validate(_merge_toml(CONFIG_TOML_PATH.read_text('Utf-8')))

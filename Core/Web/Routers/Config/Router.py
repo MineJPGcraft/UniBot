@@ -74,6 +74,7 @@ async def run_adapter_uninstall_task(context: TaskContext, adapter: dict, name: 
 
 # tomlkit 不支持 None 值，写盘前替换为空字符串
 # NoneBot 内置配置字段（port/superusers/command_start）在 .env 中管理，不写入 Config.toml
+# （超级用户由 Config.toml 的 bot_superusers 单独维护，可正常写入）
 _TOML_SKIP_KEYS = ('port', 'superusers', 'command_start')
 
 

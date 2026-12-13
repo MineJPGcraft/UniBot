@@ -114,16 +114,15 @@ def add_group(group_info: str) -> str:
 
 
 def add_superuser(session: Uninfo) -> str:
-    """将发送者加入超级用户列表（写回 .env 并热更新内存）。"""
+    """将发送者加入 Config.toml 的 bot_superusers（写回并热更新内存）。"""
     user_id = str(session.user.id)
-    current = list(config.superusers)
-    if user_id in current:
+    if user_id in config.all_superusers:
         return text('builtin.token.already_superuser')
-    updated = current + [user_id]
+    updated = list(config.bot_superusers) + [user_id]
     try:
-        config_manager.update_env({'SUPERUSERS': updated})
+        config_manager.update_config({'bot_superusers': updated})
     except Exception as error:
-        logger.warning(f'Failed to write .env: {error}')
+        logger.warning(f'Failed to write Config.toml: {error}')
         return text('builtin.token.superuser_write_failed')
-    config.superusers = updated
+    config.bot_superusers = updated
     return text('builtin.token.superuser_granted')

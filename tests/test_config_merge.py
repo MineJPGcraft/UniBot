@@ -49,3 +49,45 @@ def test_invalid_language_still_rejected(monkeypatch):
     monkeypatch.setenv('LANGUAGE', 'en_US')
     with pytest.raises(ValueError):
         Config.model_validate(_merge_toml('language = "fr"\n'))
+
+
+def _fake_driver(monkeypatch, environment_superusers):
+    """把 get_driver().config 替换为只含框架字段的假配置。"""
+
+    class FakeDriverConfig:
+        def model_dump(self):
+            return {'port': 8000, 'superusers': environment_superusers, 'command_start': ['.']}
+
+    class FakeDriver:
+        config = FakeDriverConfig()
+
+    monkeypatch.setattr('Core.Config.get_driver', FakeDriver)
+
+
+def test_bot_superusers_merge_with_environment_superusers(monkeypatch):
+    """Config.toml 的 bot_superusers 与 .env 的 SUPERUSERS 合并生效并去重。"""
+    _fake_driver(monkeypatch, ['1'])
+    parsed = Config.model_validate(_merge_toml('bot_superusers = ["2", "1"]\n'))
+    assert parsed.superusers == ['1']
+    assert parsed.bot_superusers == ['2', '1']
+    assert parsed.all_superusers == ['1', '2']
+
+
+def test_legacy_toml_superusers_merge_with_environment(monkeypatch):
+    """历史 Config.toml 中的 superusers 与 .env 合并，而非覆盖 .env。"""
+    _fake_driver(monkeypatch, ['1'])
+    merged = _merge_toml('superusers = ["2", "1"]\n')
+    assert merged['superusers'] == ['1', '2']
+
+
+def test_get_permission_accepts_bot_superusers(monkeypatch):
+    """权限检查使用合并后的超级用户列表（Config.toml 条目同样有效）。"""
+    from types import SimpleNamespace
+
+    from Core.Config import config
+    from Core.Utils import get_permission
+
+    monkeypatch.setattr(config, 'superusers', [])
+    monkeypatch.setattr(config, 'bot_superusers', ['424242'])
+    session = SimpleNamespace(user=SimpleNamespace(id=424242), member=None)
+    assert get_permission(session) is True

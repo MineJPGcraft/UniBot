@@ -52,6 +52,11 @@ UniBot 采用 **双配置文件** 体系，分别管理框架层与业务层配�
   ```
 :::
 
+::: tip 超级用户分两处
+`.env` 的 `SUPERUSERS` 供 NoneBot 框架识别（框架层权限）；`Config.toml` 的
+`bot_superusers` 由机器人自行维护（`/bot superusers` 指令与令牌授权写入），两者合并生效。
+:::
+
 ### Minecraft 服务器配置
 
 ```ini
@@ -96,6 +101,10 @@ ONEBOT_WS_URLS=["ws://127.0.0.1:6700"]
   # 是否将所有的管理员视为超级用户
   admin_superusers = true
 
+  # 超级用户（拥有管理权限的用户标识，如 QQ 号），与 .env 的 SUPERUSERS 合并生效
+  # 该列表由 /bot superusers 指令与令牌授权自动维护
+  bot_superusers = []
+
   # 假人前缀，list 指令的分类依据，以及进服广播的判定依据
   # 无假人或不想分类时留空
   bot_prefix = ""
@@ -114,7 +123,7 @@ ONEBOT_WS_URLS=["ws://127.0.0.1:6700"]
 :::
 
 ::: note 更快的授权方式
-`command_groups` / `message_groups` / `SUPERUSERS` 也可以通过 WebUI「快速开始」引导的**令牌授权**自动完成：在任意平台群聊中发送认证令牌即可。详见 [功能特性](/guide/features.html)。
+`command_groups` / `message_groups` / `bot_superusers` 也可以通过 WebUI「快速开始」引导的**令牌授权**自动完成：在任意平台群聊中发送认证令牌即可。详见 [功能特性](/guide/features.html)。
 :::
 
 ### 消息同步

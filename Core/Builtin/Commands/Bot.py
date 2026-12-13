@@ -56,24 +56,26 @@ class BotCommand(Command):
         description = i18n_deferred('core.commands.bot.superusers_desc')
 
         def update_superusers(self, target: At | str, remove: bool) -> str:
-            """增删超级用户：写回 .env 持久化并热更新内存。"""
+            """增删超级用户：写回 Config.toml 的 bot_superusers 并热更新内存。"""
             user_id = str(target.target) if isinstance(target, At) else str(target)
-            current = list(config.superusers)
+            current = list(config.bot_superusers)
             if remove:
+                if user_id in config.superusers:
+                    return text('core.commands.bot.env_superuser_locked', value=user_id)
                 if user_id not in current:
                     return text('core.commands.bot.not_found', value=user_id, name='superusers')
                 current.remove(user_id)
             else:
-                if user_id in current:
+                if user_id in config.all_superusers:
                     return text('core.commands.bot.already_added', value=user_id, name='superusers')
                 current.append(user_id)
             try:
-                config_manager.update_env({'SUPERUSERS': current})
+                config_manager.update_config({'bot_superusers': current})
             except Exception as error:
-                logger.warning(f'Failed to write .env: {error}')
+                logger.warning(f'Failed to write Config.toml: {error}')
                 return text('core.commands.bot.write_failed')
             # 热更新内存，使本项目权限检查立即生效（框架权限需重启后完全生效）
-            config.superusers = current
+            config.bot_superusers = current
             action_key = 'core.commands.bot.remove_success' if remove else 'core.commands.bot.add_success'
             return text(action_key, value=user_id, name='superusers') + text('core.commands.bot.restart_hint')
 

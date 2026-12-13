@@ -124,7 +124,7 @@ async def send_message_to_groups(message: str) -> bool:
 def get_permission(session) -> bool:
     """检查用户是否为超级用户或管理员。"""
     uid = str(session.user.id)
-    if uid in config.superusers:
+    if uid in config.all_superusers:
         return True
     if config.admin_superusers and session.member and session.member.role:
         return session.member.role.id in ('OWNER', 'ADMINISTRATOR')

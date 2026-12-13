@@ -122,7 +122,7 @@ UniBot 的指令基于 [Alconna](https://github.com/ArcletProject/Alconna) 解�
 | `check` | 主动检测是否有新版本 | 所有用户 |
 | `update` | 下载最新代码并自动重启（从 GitHub Release 下载） | <Badge type="danger" text="管理员" /> |
 | `restart` | 通过守护进程重启机器人 | <Badge type="danger" text="管理员" /> |
-| `superusers add/remove` | 增删超级用户，写回 `.env` | <Badge type="danger" text="管理员" /> |
+| `superusers add/remove` | 增删超级用户，写回 `Config.toml` 的 `bot_superusers` | <Badge type="danger" text="管理员" /> |
 :::
 
 常用示例：
@@ -137,7 +137,7 @@ UniBot 的指令基于 [Alconna](https://github.com/ArcletProject/Alconna) 解�
 - `superusers` 支持 `@用户` 或直接填用户 ID。
 - `update` 通过 GitHub Release 下载最新代码包（`UniBot.zip`）并替换核心代码，仅同步 `Core/` 与入口文件，用户配置一律保留；非 Watchdog 启动时提示无法自动更新。
 - `restart` / `update` 需由 Watchdog 守护进程启动（`Watchdog.py`），否则提示无法自动执行。
-- `superusers` 改动即时生效，但框架层权限需重启后完全生效（与旧 `/config` 行为一致）。
+- `superusers` 改动写入 `Config.toml` 的 `bot_superusers`，即时生效；来自 `.env` 的 `SUPERUSERS` 需在 `.env` 中修改并重启，框架层权限亦然。
 
 ## 平台前缀
 

@@ -11,6 +11,11 @@ language = "zh"
 # 是否将所有的管理员视为超级用户。
 admin_superusers = true
 
+# 超级用户（拥有管理权限的用户标识，如 QQ 号），与 .env 中的 SUPERUSERS 合并生效。
+# 本列表由 /bot superusers 指令与令牌授权自动维护；框架层能力（NoneBot 内置 SUPERUSER
+# 权限）只识别 .env 的 SUPERUSERS，需在该文件中配置并重启。
+bot_superusers = []
+
 # 假人前缀，即使用 list 指令时的分类依据，以及进服广播的判定依据。
 # 若你服务器没有假人或者你不想对玩家进行分类，留空即可。
 bot_prefix = ""

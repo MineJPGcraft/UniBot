@@ -66,6 +66,13 @@ def build_config_schema() -> dict:
                 'description': text('schema.config.admin_superusers_description'),
                 'default': True,
             },
+            'bot_superusers': {
+                'type': 'array',
+                'items': {'type': 'string'},
+                'title': text('schema.config.bot_superusers_label'),
+                'description': text('schema.config.bot_superusers_description'),
+                'default': [],
+            },
             'qq_bound_max_number': {
                 'type': 'integer',
                 'title': text('schema.config.qq_bound_max_number_label'),
@@ -200,7 +207,7 @@ def build_config_groups() -> list[dict]:
         {
             'id': 'basic',
             'name': text('schema.config.group_basic'),
-            'keys': ['admin_superusers', 'qq_bound_max_number'],
+            'keys': ['admin_superusers', 'bot_superusers', 'qq_bound_max_number'],
         },
         {
             'id': 'groups',

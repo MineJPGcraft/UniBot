@@ -65,7 +65,7 @@ After logging in, you land on the dashboard by default, showing the bot's real-t
 - **"Quick Start" guide card**: a progress checklist running through the entire deployment process; the three steps auto-detect their completion status:
   1. **Connect a chat platform** — completes automatically once an enabled chat platform adapter is detected;
   2. **Connect a Minecraft server** — completes automatically once a server is connected (an online server exists or a WS address is configured);
-  3. **Add a superuser** — completes automatically once `SUPERUSERS` is non-empty.
+  3. **Add a superuser** — completes automatically once `SUPERUSERS` or `bot_superusers` is non-empty.
   
   When all steps are complete, the card collapses automatically; it can also be collapsed manually (the state is remembered in browser local storage).
 - Server overview: a quick overview of the online status of all connected servers.
@@ -99,7 +99,7 @@ Once all three steps are complete, the card collapses automatically. **This card
 | Add a superuser | [Quick Start · Step 4](/en/guide/quick-start.html#step-4-verify-startup) |
 
 ::: tip
-The completion status of the guide card is detected automatically by WebUI (online adapter present / online server present / `SUPERUSERS` non-empty), ==no manual checking required==.
+The completion status of the guide card is detected automatically by WebUI (online adapter present / online server present / `SUPERUSERS` or `bot_superusers` non-empty), ==no manual checking required==.
 :::
 
 ##### Token Authorization
@@ -107,13 +107,13 @@ The completion status of the guide card is detected automatically by WebUI (onli
 In the "Add a superuser" step of the guide card, click **Token Authorization**; the dialog will show the currently valid authentication token:
 
 - Copy the token and send it in a **group chat on any platform**;
-- The bot completes the authorization automatically: it adds the **current group** to the message groups and command groups (`message_groups` / `command_groups`), and sets the **sender** as a superuser (`SUPERUSERS`);
+- The bot completes the authorization automatically: it adds the **current group** to the message groups and command groups (`message_groups` / `command_groups`), and writes the **sender** into `bot_superusers` in `Config.toml`;
 - The token is **one-time-use and auto-refreshing**: it refreshes immediately after a single use, and the old token is invalidated.
 
 ::: note Getting the token from the console when WebUI is disabled
 When WebUI is disabled, the bot prints the current token in the console on every startup (in the form `认证令牌：A1B2C3D4E5`); sending it in a group chat on any platform completes the same authorization. When WebUI is enabled, the token is **no longer printed** — get it from the guide card above.
 
-Afterwards, you can also add superusers manually in the [Config Center](#config-center) of WebUI.
+Afterwards, you can also edit `bot_superusers` manually under the "Basic & Permissions" group of `Config.toml` in the [Config Center](#config-center) of WebUI.
 :::
 
 ### Server Management

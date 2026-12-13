@@ -39,6 +39,11 @@ DRIVER=~fastapi
 
 *如需公网连接，请将 `HOST` 改为 `0.0.0.0`。*
 
+::: tip 超级用户分两处
+`.env` 的 `SUPERUSERS` 供 NoneBot 框架识别；`Config.toml` 的 `bot_superusers` 由机器人自行维护，两者合并生效。
+:::
+
+
 ## QQ 官方机器人（推荐）
 
 通过 QQ 开放平台接入，机器人列表需在开放平台申请应用后获得 AppID / Token / Secret。

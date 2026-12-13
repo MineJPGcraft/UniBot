@@ -24,7 +24,7 @@ const status_store = useStatusStore()
 const auth_store = useAuthStore()
 const toast = use_toast()
 const { status } = storeToRefs(status_store)
-const { env_values } = storeToRefs(config_store)
+const { env_values, config_data } = storeToRefs(config_store)
 
 /** 引导数据加载中，避免初次渲染时步骤状态闪烁 */
 const ready = ref(false)
@@ -94,10 +94,10 @@ function toggle_collapsed() {
   localStorage.setItem(collapsed_key, collapsed.value ? '1' : '0')
 }
 
-/** 已配置超级用户（SUPERUSERS 非空） */
+/** 已配置超级用户（.env 的 SUPERUSERS 或 Config.toml 的 bot_superusers 非空） */
 const superuser_ready = computed(() => {
-  const value = env_values.value?.SUPERUSERS
-  return Array.isArray(value) ? value.length > 0 : Boolean(value)
+  const has_value = (value) => (Array.isArray(value) ? value.length > 0 : Boolean(value))
+  return has_value(env_values.value?.SUPERUSERS) || has_value(config_data.value?.bot_superusers)
 })
 
 const steps = computed(() => [
@@ -150,6 +150,7 @@ function go(step) {
 
 onMounted(async () => {
   await Promise.allSettled([
+    config_store.fetch_all(),
     config_store.fetch_env(),
     adapter_store.fetch_all(),
     status_store.fetch_status(),

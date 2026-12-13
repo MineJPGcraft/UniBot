@@ -142,7 +142,7 @@ class BaseRenderer:
     async def setup(self) -> None:
         """初始化（启动浏览器/加载资源等）。"""
 
-    async def render(self, html_content: str, css: str, size: tuple[int, int] | None = None) -> bytes:
+    async def render(self, html: str, css: str, size: tuple[int, int] | None = None) -> bytes:
         """渲染为 PNG 字节。
 
         size: (宽度, 高度)；高度为 0/None 表示按内容自适应。

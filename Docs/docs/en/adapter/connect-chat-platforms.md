@@ -39,6 +39,11 @@ DRIVER=~fastapi
 
 *For public network access, change `HOST` to `0.0.0.0`.*
 
+::: tip Superusers live in two places
+`SUPERUSERS` in `.env` is used by the NoneBot framework; `bot_superusers` in `Config.toml` is maintained by the bot. The two are merged.
+:::
+
+
 ## QQ Official Bot (Recommended)
 
 Connect via the QQ Open Platform. The bot list requires AppID / Token / Secret obtained after applying for an application on the Open Platform.

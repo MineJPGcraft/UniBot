@@ -20,7 +20,7 @@ defineProps({
   saveIcon: { type: String, default: 'lucide:save' },
 })
 
-defineEmits(['revert', 'save'])
+const emit = defineEmits(['revert', 'save'])
 </script>
 
 <template>

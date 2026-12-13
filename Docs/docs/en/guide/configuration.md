@@ -52,6 +52,12 @@ UniBot uses a **dual-config-file** system, separately managing the framework lay
   ```
 :::
 
+::: tip Superusers live in two places
+`SUPERUSERS` in `.env` is used by the NoneBot framework (framework-level permissions);
+`bot_superusers` in `Config.toml` is maintained by the bot (written by the `/bot superusers`
+command and token authorization). The two are merged.
+:::
+
 ### Minecraft Server Configuration
 
 ```ini
@@ -96,6 +102,11 @@ The admin panel (WebUI) is a **built-in feature** that is always enabled with th
   # Whether to treat all admins as superusers
   admin_superusers = true
 
+  # Superusers (user IDs with admin privileges, such as QQ numbers),
+  # merged with SUPERUSERS from .env
+  # Maintained automatically by the /bot superusers command and token authorization
+  bot_superusers = []
+
   # Fake player prefix, the classification basis for the list command,
   # and the criterion for join-server broadcasts
   # Leave empty when there are no fake players or no classification needed
@@ -116,7 +127,7 @@ The admin panel (WebUI) is a **built-in feature** that is always enabled with th
 :::
 
 ::: note Faster authorization
-`command_groups` / `message_groups` / `SUPERUSERS` can also be completed automatically through the **token authorization** guided by the WebUI "Quick Start": just send the auth token in any platform group chat. See [Feature Guide](/en/guide/features.html).
+`command_groups` / `message_groups` / `bot_superusers` can also be completed automatically through the **token authorization** guided by the WebUI "Quick Start": just send the auth token in any platform group chat. See [Feature Guide](/en/guide/features.html).
 :::
 
 ### Message Sync
