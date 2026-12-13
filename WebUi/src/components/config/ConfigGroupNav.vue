@@ -5,7 +5,9 @@
  * 同时服务「配置分组」与「扩展条目」两种列表：分组用 `keys` 判断组内是否有改动
  * 并显示黄点；扩展条目没有 `keys`，其改动状态由调用方经 `changedIds` 传入。
  */
-defineProps({
+import { useTemplateRef, watch } from 'vue'
+
+const props = defineProps({
   /** 列表：[{ id, name, keys? }] */
   items: { type: Array, required: true },
   /** 当前选中的 id */
@@ -17,6 +19,23 @@ defineProps({
 })
 
 const emit = defineEmits(['select'])
+const navigation = useTemplateRef('navigation')
+
+watch(
+  [navigation, () => props.activeId],
+  () => {
+    const container = navigation.value
+    const selected = container?.querySelector('[aria-current="location"]')
+    if (!selected) return
+    const bounds = container.getBoundingClientRect()
+    const button = selected.getBoundingClientRect()
+    container.scrollTop +=
+      Math.min(0, button.top - bounds.top) + Math.max(0, button.bottom - bounds.bottom)
+    container.scrollLeft +=
+      Math.min(0, button.left - bounds.left) + Math.max(0, button.right - bounds.right)
+  },
+  { flush: 'post' },
+)
 
 /** 条目是否需要黄点：直接命中 changedIds，或组内存在改动字段 */
 function is_changed(item, changed_ids, changed_keys) {
@@ -27,12 +46,14 @@ function is_changed(item, changed_ids, changed_keys) {
 </script>
 
 <template>
-  <nav class="group-nav card">
+  <nav ref="navigation" class="group-nav card">
     <button
       v-for="item in items"
-      :key="item.id || item.name"
+      :key="item.id"
+      type="button"
       class="group-item"
       :class="{ 'group-item--active': activeId === item.id }"
+      :aria-current="activeId === item.id ? 'location' : undefined"
       @click="emit('select', item.id)"
     >
       <span class="group-item-name">{{ item.name }}</span>
@@ -44,8 +65,8 @@ function is_changed(item, changed_ids, changed_keys) {
 <style scoped>
 .group-nav {
   padding: var(--space-2);
-  position: sticky;
-  top: var(--space-4);
+  max-height: 100%;
+  overflow: auto;
 }
 
 .group-item {
@@ -87,5 +108,17 @@ function is_changed(item, changed_ids, changed_keys) {
   height: 6px;
   border-radius: 50%;
   background: var(--warning);
+}
+
+@media (max-width: 900px) {
+  .group-nav {
+    display: flex;
+    gap: var(--space-1);
+  }
+
+  .group-item {
+    flex: 0 0 auto;
+    width: auto;
+  }
 }
 </style>

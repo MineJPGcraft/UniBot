@@ -72,7 +72,7 @@ async function confirm_save() {
 </script>
 
 <template>
-  <div>
+  <div class="config-tab-panel">
     <ConfigTabActions
       :change-count="has_messages_changes ? messages_changes.length : 0"
       :saving="messages_saving"
@@ -96,11 +96,19 @@ async function confirm_save() {
       </div>
     </div>
 
-    <MessageTree v-else :tree="messages_tree" :draft="messages_draft" @update="handle_update" />
+    <div v-else class="messages-scroll config-scroll">
+      <MessageTree :tree="messages_tree" :draft="messages_draft" @update="handle_update" />
+    </div>
   </div>
 </template>
 
 <style scoped>
+.messages-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 /* 消息文本编辑器：占位符示例代码样式 */
 .message-code {
   padding: 1px 5px;

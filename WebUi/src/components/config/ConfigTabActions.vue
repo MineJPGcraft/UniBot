@@ -42,6 +42,8 @@ const emit = defineEmits(['revert', 'save'])
 <style scoped>
 .tab-actions {
   display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
