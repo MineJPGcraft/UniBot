@@ -1,71 +1,29 @@
 <script setup>
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { useAuthStore } from '@/stores/auth'
+import { useSidebarStore } from '@/stores/sidebar'
 import { use_restart } from '@/composables/use_restart'
+import SidebarSettingsDialog from './SidebarSettingsDialog.vue'
 
 const { t } = useI18n()
 const auth_store = useAuthStore()
+const sidebar_store = useSidebarStore()
 const { restarting, ask_restart } = use_restart()
 
-const nav_items = [
-  { path: '/', label_key: 'nav.dashboard', icon: 'lucide:layout-dashboard', admin_only: false },
-  {
-    path: '/servers',
-    label_key: 'layout.sidebar_nav_servers',
-    icon: 'lucide:server',
-    admin_only: false,
-  },
-  {
-    path: '/statistics',
-    label_key: 'layout.sidebar_nav_statistics',
-    icon: 'lucide:chart-column',
-    admin_only: false,
-  },
-  {
-    path: '/players',
-    label_key: 'layout.sidebar_nav_players',
-    icon: 'lucide:users',
-    admin_only: false,
-  },
-  {
-    path: '/config',
-    label_key: 'layout.sidebar_nav_config',
-    icon: 'lucide:settings-2',
-    admin_only: true,
-  },
-  {
-    path: '/logs',
-    label_key: 'layout.sidebar_nav_logs',
-    icon: 'lucide:scroll-text',
-    admin_only: false,
-  },
-  {
-    path: '/plugins',
-    label_key: 'layout.sidebar_nav_plugins',
-    icon: 'lucide:puzzle',
-    admin_only: false,
-  },
-  {
-    path: '/extensions',
-    label_key: 'layout.sidebar_nav_extensions',
-    icon: 'lucide:package',
-    admin_only: false,
-  },
-  {
-    path: '/adapters',
-    label_key: 'layout.sidebar_nav_adapters',
-    icon: 'lucide:unplug',
-    admin_only: false,
-  },
-  {
-    path: '/users',
-    label_key: 'layout.sidebar_nav_users',
-    icon: 'lucide:shield-check',
-    admin_only: true,
-  },
-]
+const editing = ref(false)
+
+/** 当前角色可见的导航项（隐藏 + 管理员专属过滤） */
+const nav_items = computed(() =>
+  sidebar_store.visible_items.filter((item) => !item.admin_only || auth_store.is_admin),
+)
+
+/** 编辑弹窗只列出当前角色可访问的导航项 */
+const editable_items = computed(() =>
+  sidebar_store.items.filter((item) => !item.admin_only || auth_store.is_admin),
+)
 </script>
 
 <template>
@@ -98,7 +56,7 @@ const nav_items = [
 
     <nav class="sidebar-nav">
       <RouterLink
-        v-for="item in nav_items.filter((nav) => !nav.admin_only || auth_store.is_admin)"
+        v-for="item in nav_items"
         :key="item.path"
         :to="item.path"
         class="nav-item"
@@ -107,14 +65,28 @@ const nav_items = [
         <Icon :icon="item.icon" width="16" />
         <span>{{ t(item.label_key) }}</span>
       </RouterLink>
+      <p v-if="nav_items.length === 0" class="sidebar-empty">
+        {{ t('layout.sidebar_empty_hint') }}
+      </p>
     </nav>
 
     <div class="sidebar-footer">
-      <RouterLink to="/settings" class="nav-item">
+      <RouterLink to="/settings" class="nav-item sidebar-settings">
         <Icon icon="lucide:settings" width="16" />
         <span>{{ t('nav.settings') }}</span>
       </RouterLink>
+      <button
+        class="sidebar-edit-button"
+        type="button"
+        :title="t('layout.sidebar_edit_open')"
+        :aria-label="t('layout.sidebar_edit_open')"
+        @click="editing = true"
+      >
+        <Icon icon="lucide:sliders-horizontal" width="16" />
+      </button>
     </div>
+
+    <SidebarSettingsDialog v-model="editing" :items="editable_items" />
   </aside>
 </template>
 
@@ -210,9 +182,53 @@ const nav_items = [
   overflow-y: auto;
 }
 
+.sidebar-empty {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-align: center;
+}
+
 .sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   padding: var(--space-3);
   border-top: 1px solid var(--border);
+}
+
+.sidebar-settings {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-edit-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.sidebar-edit-button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sidebar-edit-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .nav-item {
