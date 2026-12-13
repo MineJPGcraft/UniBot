@@ -1,6 +1,6 @@
 [project]
 name = "Minecraft_UniBot"
-version = "v2.0.0-pre"
+version = "v2.0.0rc0"
 description = "一款与 Minecraft 互通的 Nonebot2 机器人。"
 readme = "README.md"
 requires-python = ">=3.11, <4.0"
@@ -75,3 +75,6 @@ index-url = "https://mirrors.huaweicloud.com/repository/pypi/simple"
 [[tool.nonebot.adapters]]
 name = "Minecraft"
 module_name = "nonebot.adapters.minecraft"
+[[tool.nonebot.adapters]]
+name = "OneBot V11"
+module_name = "nonebot.adapters.onebot.v11"
