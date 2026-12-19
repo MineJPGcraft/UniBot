@@ -1,16 +1,19 @@
 <script setup>
 /**
- * 消息树叶片行：显示「键名 + 状态标标 + 恢复默认」与对应的值编辑器。
+ * 消息树叶片行：显示「消息名 + 命名空间 + 状态徽标 + 恢复默认」与对应的值编辑器。
  *
- * 状态标标分两种：未保存改动（橙色「已修改」）/ 已保存的覆盖（蓝色「已覆盖」）；
+ * 行样式对齐 SchemaForm 的字段行：平面排列、细分割线、未保存改动行带淡警告底色。
+ * 状态徽标分两种：未保存改动（橙色「已修改」）/ 已保存的覆盖（蓝色「已覆盖」）；
  * 值编辑器按类型分流：字符串用 MessageValueEditor（占位符可拖拽），
  * 字符串列表用行内列表编辑；草稿值由父级统一管理。
  */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { use_list_keys } from '@/composables/use_list_keys'
-import MessageValueEditor from '@/components/config/MessageValueEditor.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Input from '@/components/ui/Input.vue'
+import MessageValueEditor from '@/components/config/MessageValueEditor.vue'
 import { message_modified, message_pending, message_value } from '@/utils/message_tree'
 
 const props = defineProps({
@@ -25,6 +28,13 @@ const emit = defineEmits(['update'])
 const { t } = useI18n()
 
 const list_keys = use_list_keys()
+
+/** 键名拆为末段（消息名）与父命名空间（弱化显示） */
+const key_parts = computed(() => {
+  const index = props.item.key.lastIndexOf('.')
+  if (index === -1) return { namespace: '', leaf: props.item.key }
+  return { namespace: props.item.key.slice(0, index), leaf: props.item.key.slice(index + 1) }
+})
 
 function current() {
   return message_value(props.item, props.draft)
@@ -60,15 +70,18 @@ function update_list_item(index, value) {
 </script>
 
 <template>
-  <div class="message-row">
+  <div class="message-row" :class="{ 'message-row--pending': is_pending() }">
     <div class="message-row-head">
-      <code class="message-key">{{ item.key }}</code>
-      <span v-if="is_pending()" class="message-badge">
+      <span class="message-label">{{ key_parts.leaf }}</span>
+      <code v-if="key_parts.namespace" class="message-namespace" :title="item.key">
+        {{ key_parts.namespace }}
+      </code>
+      <Badge v-if="is_pending()" variant="warning">
         {{ t('config_view.messages_modified') }}
-      </span>
-      <span v-else-if="is_modified()" class="message-badge message-badge--saved">
+      </Badge>
+      <Badge v-else-if="is_modified()" variant="accent">
         {{ t('config_view.messages_override') }}
-      </span>
+      </Badge>
       <button
         v-if="is_modified()"
         type="button"
@@ -105,52 +118,56 @@ function update_list_item(index, value) {
 
 <style scoped>
 .message-row {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: var(--space-3) 0;
+}
+
+.message-row + .message-row {
+  border-top: 1px solid var(--border);
+}
+
+/* 未保存改动行：与 Config.toml 面板的改动行一致的淡警告底色（不做圆角，避免压到分割线） */
+.message-row--pending {
+  margin-inline: calc(-1 * var(--space-3));
+  padding-inline: var(--space-3);
+  background: linear-gradient(to right, var(--warning-soft), transparent 65%);
 }
 
 .message-row-head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   margin-bottom: var(--space-2);
 }
 
-.message-key {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+.message-label {
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.message-badge {
-  padding: 0 var(--space-2);
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: var(--radius);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-/* 已保存的覆盖：安静的蓝色标标，与未保存的橙色「已修改」区分 */
-.message-badge--saved {
-  background: var(--accent-soft);
-  color: var(--accent);
+.message-namespace {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .message-reset {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
+  margin-left: auto;
   border-radius: var(--radius);
   color: var(--text-muted);
   cursor: pointer;
@@ -175,6 +192,7 @@ function update_list_item(index, value) {
 
 .list-remove {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 28px;
@@ -182,7 +200,6 @@ function update_list_item(index, value) {
   border-radius: var(--radius);
   color: var(--text-muted);
   cursor: pointer;
-  flex-shrink: 0;
 }
 
 .list-remove:hover {
@@ -193,8 +210,8 @@ function update_list_item(index, value) {
 .list-add {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
   align-self: flex-start;
+  gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius);
   font-size: var(--text-xs);

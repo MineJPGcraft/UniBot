@@ -519,10 +519,6 @@ function tag_label(name) {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 
 /* 拖拽落点指示线：跟随鼠标位置的竖线 + 顶部圆头 */
@@ -547,14 +543,15 @@ function tag_label(name) {
   transform: translateX(-50%);
 }
 
+/* 与全局 .ui-input 保持一致的输入框外观 */
 .value-surface {
-  min-height: 32px;
-  padding: var(--space-1) var(--space-2);
+  min-height: 34px;
+  padding: 6px var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   font-size: var(--text-sm);
-  line-height: 1.7;
+  line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
   outline: none;
@@ -563,9 +560,13 @@ function tag_label(name) {
     box-shadow var(--transition);
 }
 
+.value-surface:hover {
+  border-color: var(--border-strong);
+}
+
 .value-surface:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .value-surface--raw {
@@ -597,8 +598,6 @@ function tag_label(name) {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
-  padding-top: var(--space-1);
-  border-top: 1px dashed var(--border);
 }
 
 .value-palette-label {

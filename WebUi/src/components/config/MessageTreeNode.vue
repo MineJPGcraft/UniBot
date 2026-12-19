@@ -2,10 +2,11 @@
 /**
  * 消息**命名空间树**的单个节点（递归组件）。
  *
- * - 节点头部可点击展开/折叠，显示命名空间名、完整路径、子树消息数与**未保存改动**指示点；
- * - 展开后先渲染本层叶子消息（MessageTreeRow），再递归渲染子命名空间；
- * - 搜索时（`query` 非空）所有节点自动展开，方便查看命中项。
+ * - 顶层命名空间复用全局 `.card`，与其它配置面板卡片一致；
+ * - 子命名空间以缩进 + chevron 呈现，搜索时（`query` 非空）自动展开；
+ * - 展开后先渲染本层叶子消息（MessageTreeRow），再递归渲染子命名空间。
  */
+import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import MessageTreeRow from '@/components/config/MessageTreeRow.vue'
 
@@ -30,17 +31,29 @@ function is_expanded() {
   return props.query !== '' || props.node.path in props.expanded
 }
 
+/** 名称与展示标签相同时省去路径（避免 "list core.commands.list" 这类重复） */
+const show_path = computed(() => props.depth === 0 || props.node.label !== props.node.name)
+
 function on_update(key, value) {
   emit('update', key, value)
 }
 </script>
 
 <template>
-  <div class="tree-node">
+  <component
+    :is="depth === 0 ? 'section' : 'div'"
+    class="tree-node"
+    :class="{
+      'tree-node--root': depth === 0,
+      card: depth === 0,
+      'tree-node--expanded': is_expanded(),
+    }"
+  >
     <button
       type="button"
       class="node-head"
       :style="{ '--depth': depth }"
+      :aria-expanded="is_expanded()"
       @click="emit('toggle', node.path)"
     >
       <Icon
@@ -49,7 +62,7 @@ function on_update(key, value) {
         class="node-chevron"
       />
       <span class="node-label">{{ node.label }}</span>
-      <code class="node-path">{{ node.path }}</code>
+      <code v-if="show_path" class="node-path">{{ node.path }}</code>
       <span v-if="pendingCounts[node.path]" class="node-dot" />
       <span class="node-count">{{ node.count }}</span>
     </button>
@@ -78,13 +91,19 @@ function on_update(key, value) {
         @toggle="emit('toggle', $event)"
       />
     </template>
-  </div>
+  </component>
 </template>
 
 <style scoped>
 .tree-node {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+/* 顶层命名空间复用全局 .card，仅追加裁切使头部悬停底色贴合圆角 */
+.tree-node--root {
+  overflow: clip;
 }
 
 .node-head {
@@ -92,8 +111,8 @@ function on_update(key, value) {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2) var(--space-2) var(--space-2)
-    calc(var(--space-2) + var(--depth) * var(--space-4));
+  padding: var(--space-2) var(--space-5) var(--space-2)
+    calc(var(--space-5) + var(--depth) * var(--space-3));
   border-radius: var(--radius);
   text-align: left;
   cursor: pointer;
@@ -104,20 +123,36 @@ function on_update(key, value) {
   background: var(--hover);
 }
 
+.tree-node--root > .node-head {
+  padding: var(--space-4) var(--space-5);
+  border-radius: 0;
+}
+
+.tree-node--root.tree-node--expanded > .node-head {
+  border-bottom: 1px solid var(--border);
+}
+
 .node-chevron {
   flex-shrink: 0;
   color: var(--text-muted);
 }
 
 .node-label {
+  flex-shrink: 0;
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
+  white-space: nowrap;
+}
+
+.tree-node--root > .node-head .node-label {
+  font-size: var(--text-md);
 }
 
 .node-path {
+  min-width: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  font-size: 11px;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -125,31 +160,26 @@ function on_update(key, value) {
 }
 
 .node-dot {
+  flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--warning);
-  flex-shrink: 0;
 }
 
 .node-count {
-  margin-left: auto;
   flex-shrink: 0;
-  padding: 0 var(--space-2);
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: var(--radius);
-  background: var(--hover);
-  color: var(--text-muted);
+  margin-left: auto;
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
 
 .node-items {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin: var(--space-1) 0 var(--space-2);
-  padding-left: calc(var(--space-2) + var(--depth) * var(--space-4));
+  padding-left: calc(var(--space-5) + var(--depth) * var(--space-3));
+  padding-right: var(--space-5);
+  padding-bottom: var(--space-2);
 }
 </style>

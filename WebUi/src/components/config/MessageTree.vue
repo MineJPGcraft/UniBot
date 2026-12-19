@@ -127,7 +127,7 @@ function on_update(key, value) {
 </script>
 
 <template>
-  <div v-if="tree.length" class="message-tree card">
+  <div v-if="tree.length" class="message-tree">
     <div class="tree-toolbar">
       <Input v-model="query" :placeholder="t('config_view.messages_search')" class="tree-search" />
       <span class="tree-count">
@@ -177,13 +177,13 @@ function on_update(key, value) {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
 }
 
 .tree-toolbar {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  padding: var(--space-1) 0;
 }
 
 .tree-search {
@@ -193,12 +193,13 @@ function on_update(key, value) {
 .tree-count {
   font-size: var(--text-xs);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .tree-toolbar-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-left: auto;
 }
 
@@ -206,6 +207,7 @@ function on_update(key, value) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  margin-right: var(--space-1);
   font-size: var(--text-xs);
   color: var(--text-muted);
   cursor: pointer;
@@ -221,6 +223,9 @@ function on_update(key, value) {
   font-size: var(--text-xs);
   color: var(--text-muted);
   cursor: pointer;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
 }
 
 .tree-tool:hover {
@@ -231,7 +236,7 @@ function on_update(key, value) {
 .tree-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-4);
 }
 
 .message-empty {
