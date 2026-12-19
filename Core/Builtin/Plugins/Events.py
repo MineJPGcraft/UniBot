@@ -1,7 +1,11 @@
 import asyncio
 from datetime import datetime
 
-from nonebot import on_message, on_notice
+from nonebot import get_driver, on_message, on_notice
+from nonebot.adapters import Bot
+from nonebot.adapters.minecraft import (
+    Bot as MinecraftBot,
+)
 from nonebot.adapters.minecraft import (
     PlayerAchievementEvent,
     PlayerChatEvent,
@@ -11,22 +15,28 @@ from nonebot.adapters.minecraft import (
 )
 from nonebot.adapters.minecraft.message import MessageSegment
 from nonebot.adapters.minecraft.models import Component, HoverAction, HoverEvent
-from nonebot.plugin import PluginMetadata
 from nonebot_plugin_alconna.uniseg import UniMsg
 from nonebot_plugin_uninfo import Uninfo
 
 from Core.Config import config
-from Core.I18n import i18n_deferred, text
+from Core.I18n import text
 from Core.Logging import logger
+from Core.Managers.GroupServers import (
+    GAME_CHAT,
+    GAME_COMMAND,
+    GROUP_CHAT,
+    PLAYER_BROADCAST,
+    SERVER_BROADCAST,
+    group_server_manager,
+)
+from Core.Platforms.Groups import session_group_id
 from Core.Rules import message_group_rule
 from Core.RuntimeState import runtime_state
 from Core.Utils import check_message, get_platform_name, send_message_to_groups
 
-__plugin_meta__ = PluginMetadata(
-    name=i18n_deferred('builtin.events.name'),
-    description=i18n_deferred('builtin.events.description'),
-    usage=i18n_deferred('builtin.events.usage'),
-)
+from . import localized_plugin_metadata
+
+__plugin_meta__ = localized_plugin_metadata('builtin.events')
 
 # 玩家聊天中触发「转发到群聊」的指令前缀
 CHAT_COMMAND_PREFIXES = ('send', 'gp', 'qq', 'q')
@@ -83,6 +93,31 @@ async def broadcast_to_servers(server_name: str, player: str, content: str) -> N
     await server_service.broadcast(build_server_message(server_name, player, content), server_name)
 
 
+async def broadcast_server_connection(server: MinecraftBot, *, connected: bool) -> None:
+    """处理 Minecraft 连接状态变化，按来源配置通知其他在线服务器和关联群。"""
+    name = server.self_id
+    group_server_manager.servers.add(name)
+    if group_server_manager.load_failed or not group_server_manager.enabled('server', name, 'broadcast_server'):
+        return
+    message = text('core.events.server_connected' if connected else 'core.events.server_disconnected', server=name)
+    server_service = runtime_state.server_service
+    if server_service is not None:
+        await server_service.broadcast(message, name)
+    await send_message_to_groups(message, group_server_manager.target_groups(SERVER_BROADCAST, name))
+
+
+@get_driver().on_bot_connect
+async def announce_server_connected(bot: Bot) -> None:
+    if isinstance(bot, MinecraftBot):
+        await broadcast_server_connection(bot, connected=True)
+
+
+@get_driver().on_bot_disconnect
+async def announce_server_disconnected(bot: Bot) -> None:
+    if isinstance(bot, MinecraftBot):
+        await broadcast_server_connection(bot, connected=False)
+
+
 @notice_watcher.handle()
 async def handle_player_join(event: PlayerJoinEvent):
     """处理玩家加入服务器事件。"""
@@ -107,8 +142,7 @@ async def handle_player_join(event: PlayerJoinEvent):
 
     await broadcast_to_servers(name, player, server_message)
 
-    if config.broadcast_player:
-        await send_message_to_groups(group_message)
+    await send_message_to_groups(group_message, group_server_manager.target_groups(PLAYER_BROADCAST, name))
 
 
 @notice_watcher.handle()
@@ -134,8 +168,7 @@ async def handle_player_quit(event: PlayerQuitEvent):
 
     await broadcast_to_servers(name, player, server_message)
 
-    if config.broadcast_player:
-        await send_message_to_groups(group_message)
+    await send_message_to_groups(group_message, group_server_manager.target_groups(PLAYER_BROADCAST, name))
 
 
 @notice_watcher.handle()
@@ -149,8 +182,7 @@ async def handle_player_death(event: PlayerDeathEvent):
     if (not config.bot_prefix) or (not player.upper().startswith(config.bot_prefix)):
         broadcast_message = text('core.events.player_death', player=player, death=death_message)
         await broadcast_to_servers(name, player, broadcast_message)
-        if config.broadcast_player:
-            await send_message_to_groups(broadcast_message)
+        await send_message_to_groups(broadcast_message, group_server_manager.target_groups(PLAYER_BROADCAST, name))
 
 
 @notice_watcher.handle()
@@ -177,8 +209,7 @@ async def handle_player_achievement(event: PlayerAchievementEvent):
     if (not config.bot_prefix) or (not player.upper().startswith(config.bot_prefix)):
         broadcast_message = text('core.events.player_achievement', player=player, achievement=achievement_message)
         await broadcast_to_servers(name, player, broadcast_message)
-        if config.broadcast_player:
-            await send_message_to_groups(broadcast_message)
+        await send_message_to_groups(broadcast_message, group_server_manager.target_groups(PLAYER_BROADCAST, name))
 
 
 @player_chat_watcher.handle()
@@ -198,12 +229,15 @@ async def handle_player_chat(event: PlayerChatEvent):
             _background_tasks.add(broadcast_task)
             broadcast_task.add_done_callback(_background_tasks.discard)
 
-    if config.sync_all_game_message:
+    if group_server_manager.enabled('server', name, 'send_game_chat'):
         if check_message(chat_message):
             logger.warning(f'Message {chat_message} contains sensitive words, discarded.')
             return
 
-        await send_message_to_groups(text('core.events.chat_forward', server=name, player=player, content=chat_message))
+        await send_message_to_groups(
+            text('core.events.chat_forward', server=name, player=player, content=chat_message),
+            group_server_manager.target_groups(GAME_CHAT, name),
+        )
         return
 
     logger.debug(f'Server message received: {chat_message}')
@@ -213,7 +247,7 @@ async def handle_player_chat(event: PlayerChatEvent):
     if start.lower() not in CHAT_COMMAND_PREFIXES:
         return
     server_service = runtime_state.server_service
-    server = server_service.get_server(name) if server_service else None
+    server = server_service.servers.get(name) if server_service else None
     if server is None:
         return
     if not content:
@@ -224,13 +258,21 @@ async def handle_player_chat(event: PlayerChatEvent):
         message = MessageSegment.text(text('core.events.sensitive_reply'), color='red')
         await server.send_private_msg(message=message, nickname=player)
         return
-    await send_message_to_groups(text('core.events.chat_forward', server=name, player=player, content=content))
-    message = MessageSegment.text(text('core.events.sent_success'), color='green')
+    targets = group_server_manager.target_groups(GAME_COMMAND, name)
+    sent = bool(targets) and await send_message_to_groups(
+        text('core.events.chat_forward', server=name, player=player, content=content), targets
+    )
+    message = MessageSegment.text(
+        text('core.events.sent_success' if sent else 'core.events.no_group_delivery'),
+        color='green' if sent else 'red',
+    )
     await server.send_private_msg(message=message, nickname=player)
 
 
 @message_watcher.handle()
 async def handle_group_message(message: UniMsg, session: Uninfo):
+    if session.user.id == session.self_id:
+        return
     platform_name = get_platform_name(session.scope)
     plain_text_message = message.extract_plain_text()
     if any(plain_text_message.startswith(prefix) for prefix in config.command_start):
@@ -239,4 +281,10 @@ async def handle_group_message(message: UniMsg, session: Uninfo):
     user_name = player_service.players.get(str(session.user.id), (None,))[0] if player_service else None
     user_name = user_name or session.user.nick or session.user.name or str(session.user.id)
     if server_service is not None:
-        await server_service.broadcast(build_server_message(platform_name, user_name, message_to_text(message)))
+        targets = group_server_manager.target_servers(
+            GROUP_CHAT, session_group_id(session), set(server_service.servers)
+        )
+        if targets:
+            await server_service.broadcast(
+                build_server_message(platform_name, user_name, message_to_text(message)), target_ids=targets
+            )

@@ -8,6 +8,7 @@ from pathlib import Path
 
 # ===== 配置文件 =====
 CONFIG_TOML_PATH = Path('Config.toml')
+GROUP_SERVER_CONFIG_PATH = Path('Config') / 'GroupServers.toml'
 ENV_PATH = Path('.env')
 PYPROJECT_PATH = Path('pyproject.toml')
 # 语言包根目录（Core/Locales/，zh/en 双语；置于 Core 内防止用户误改）

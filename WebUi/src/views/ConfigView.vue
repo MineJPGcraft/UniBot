@@ -2,7 +2,7 @@
 /**
  * 配置中心页面骨架。
  *
- * 四个页签各自封装为 `components/config/Config*Panel.vue`：
+ * 各页签封装为 `components/config/Config*Panel.vue`：
  * - `ConfigTomlPanel`：Config.toml 分组表单 + 门控 + diff + 图片依赖引导；
  * - `ConfigEnvPanel`：.env 分组表单 + diff（改动需重启）；
  * - `ConfigMessagesPanel`：消息文本覆盖层；
@@ -31,6 +31,9 @@ import ConfigExtensionsPanel from '@/components/config/ConfigExtensionsPanel.vue
 // 异步组件：CodeEditor 依赖整条 CodeMirror，仅源码编辑弹窗用到，
 // 改为惰性加载，配置页挂载时不再阻塞路由切换。
 const CodeEditor = defineAsyncComponent(() => import('@/components/ui/CodeEditor.vue'))
+const ConfigGroupServersPanel = defineAsyncComponent(
+  () => import('@/components/config/group_servers/ConfigGroupServersPanel.vue'),
+)
 
 const config_store = useConfigStore()
 const toast = use_toast()
@@ -51,13 +54,18 @@ const { t } = useI18n()
 
 const tabs = computed(() => [
   { value: 'toml', label: 'Config.toml', icon: 'lucide:file-cog' },
+  { value: 'group-servers', label: t('group_servers.title'), icon: 'lucide:network' },
   { value: 'env', label: t('config_view.tab_env'), icon: 'lucide:terminal' },
   { value: 'extensions', label: t('config_view.tab_extensions'), icon: 'lucide:puzzle' },
   { value: 'messages', label: t('config_view.tab_messages'), icon: 'lucide:message-square' },
 ])
 const active_tab = computed({
-  get: () => (tabs.value.some((tab) => tab.value === route.query.tab) ? route.query.tab : 'toml'),
+  get: () => {
+    const tab = route.query.tab
+    return typeof tab === 'string' && tabs.value.some((item) => item.value === tab) ? tab : 'toml'
+  },
   set: (tab) => {
+    /** @type {import('vue-router').LocationQueryRaw} */
     const query = { ...route.query, tab }
     delete query.group
     delete query.key
@@ -75,6 +83,7 @@ const active_env_group = computed({
   set: (group) => {
     last_env_group.value = group
     if (active_tab.value !== 'env' || group === route.query.group) return
+    /** @type {import('vue-router').LocationQueryRaw} */
     const query = { ...route.query, group }
     delete query.key
     router.replace({ query })
@@ -206,6 +215,10 @@ config_store.fetch_env().catch(() => {
       <!-- Config.toml 配置 -->
       <template #toml>
         <ConfigTomlPanel v-model="active_toml_group" @edit-source="open_raw_editor('toml')" />
+      </template>
+
+      <template #group-servers>
+        <ConfigGroupServersPanel />
       </template>
 
       <!-- 环境变量 -->

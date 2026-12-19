@@ -1,6 +1,9 @@
 # 本文件为机器人消息文案，可自由修改；保存后热生效。
 
 [core.events]
+server_connected = "Server {server} connected."
+server_disconnected = "Server {server} disconnected."
+no_group_delivery = "The message could not be delivered. Check the linked groups and their receiving settings."
 player_join = "Player {player} joined the game."
 player_join_group = "Player {player} joined server [{server}], meow~"
 fake_join_game = "[{server}] Fake player {player} joined the game."
@@ -29,6 +32,7 @@ achievement_fallback = "{player} made the advancement [{title}]"
 achievement_unknown = "unknown advancement"
 
 [core.commands.send]
+no_server_delivery = "No online server can receive this message from the current group."
 description = "Send messages to connected Minecraft servers."
 usage = "/send <message>"
 arg_message = "the message content to send"

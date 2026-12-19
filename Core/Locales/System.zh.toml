@@ -70,6 +70,11 @@ name = "玩家账号服务"
 [builtin.background]
 name = "后台事务服务"
 
+[builtin.collector]
+name = "数据统计"
+description = "统计机器人发言总数、各场景消息量与活跃群聊，供 WebUI 统计页展示。"
+usage = "自动在后台收集数据，无需手动触发；可在 WebUI「统计」页查看。"
+
 [builtin.events]
 name = "消息互通"
 description = "处理玩家事件以及聊天平台与 Minecraft 服务器之间的消息同步。"
@@ -118,6 +123,7 @@ banned_retry = "请求过于频繁，请 {remain} 秒后再试"
 rate_limited = "请求过于频繁，已封禁 {remain} 秒"
 
 [api.servers]
+invalid_broadcast_targets = "请选择在线服务器作为广播目标。"
 service_unavailable = "Minecraft 服务器服务不可用"
 not_found = "服务器 [{name}] 不存在"
 command_empty = "指令不能为空"
@@ -481,3 +487,8 @@ msg_adapter_uninstalled = "适配器 {name} 卸载完成"
 msg_downloading_update = "正在下载新版本…"
 msg_restarting = "正在重启机器人…"
 msg_update_success = "更新完成，即将重启"
+[api.group_servers]
+load_failed = "群服配置加载失败。请修复 Config/GroupServers.toml 后重启。"
+stale = "群服配置已更新，请刷新后重试。"
+not_found = "找不到该群聊或服务器。"
+write_failed = "群服配置写入失败。"

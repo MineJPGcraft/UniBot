@@ -65,6 +65,7 @@ class ExecuteCommandRequest(BaseModel):
 
 class BroadcastRequest(BaseModel):
     message: str
+    server_ids: list[str] | None = None
 
 
 # ===== Players =====

@@ -21,11 +21,13 @@ def _patch_sender(monkeypatch, result: bool = True) -> list[str]:
     """替换群消息发送实现并记录调用，返回记录列表。"""
     sent_messages: list[str] = []
 
-    async def send_to_groups(message: str) -> bool:
+    async def send_to_groups(message: str, targets: list[str]) -> bool:
+        assert targets == ['qq_client:1']
         sent_messages.append(message)
         return result
 
     monkeypatch.setattr(Utils, 'send_message_to_groups', send_to_groups)
+    monkeypatch.setattr(config, 'message_groups', ['qq_client:1'])
     return sent_messages
 
 

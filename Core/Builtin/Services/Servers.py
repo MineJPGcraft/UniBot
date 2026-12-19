@@ -13,6 +13,7 @@ from nonebot.adapters.minecraft.message import Message
 from Core.Extension import Extension, Service
 from Core.I18n import i18n_deferred
 from Core.Logging import logger
+from Core.Managers.GroupServers import group_server_manager
 from Core.RuntimeState import runtime_state
 from Core.Utils import flatten_minecraft_motd, strip_minecraft_color
 
@@ -54,6 +55,7 @@ class ServerService(Service):
         """服务启动时绑定 Minecraft 适配器的机器人集合。"""
         adapter = get_adapter(MCAdapter)
         self.servers = adapter.bots  # pyright: ignore[reportAttributeAccessIssue]
+        group_server_manager.servers.update(adapter.minecraft_config.minecraft_ws_urls)
         runtime_state.server_service = self
 
     @override
@@ -141,12 +143,21 @@ class ServerService(Service):
                 max_players = int(player_status.max)
         return [player.nickname for player in player_result], max_players
 
-    @collect_results
-    async def broadcast(self, server: Bot, message: Message | str, except_server: str = '') -> None:
-        """广播消息到所有服务器（除 except_server 外）。"""
-        if server.self_id == except_server:
-            return None
+    async def broadcast(
+        self, message: Message | str, except_server: str = '', *, target_ids: set[str] | None = None
+    ) -> dict[str, None]:
+        """并发投递到在线的目标服务器。缺省目标为所有在线服务器。"""
+        targets = [
+            (name, server)
+            for name, server in self.servers.items()
+            if server.self_id != except_server and (target_ids is None or name in target_ids)
+        ]
+        results = await asyncio.gather(*(self._send_broadcast(server, message) for _, server in targets))
+        return {name: result for (name, _), result in zip(targets, results, strict=True)}
+
+    @staticmethod
+    async def _send_broadcast(server: Bot, message: Message | str) -> None:
         try:
             return await server.send_msg(message=message)
         except Exception as error:
-            logger.warning(f'Failed to broadcast message to server [{server.self_id}]: {error}')
+            logger.warning(f'无法向服务器 [{server.self_id}] 广播：{error}')

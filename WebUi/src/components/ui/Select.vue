@@ -19,8 +19,14 @@ const model = defineModel({ type: String, default: '' })
 const { t } = useI18n()
 
 const props = defineProps({
-  options: { type: Array, required: true }, // [{ value, label }]
+  options: {
+    type: /** @type {import('vue').PropType<{ value: string | number, label: string }[]>} */ (
+      Array
+    ),
+    required: true,
+  },
   placeholder: { type: String, default: '' },
+  ariaLabel: { type: String, default: undefined },
   disabled: { type: Boolean, default: false },
 })
 
@@ -41,7 +47,7 @@ const selected_label = computed(() => {
 
 <template>
   <SelectRoot v-model="model" :disabled="disabled">
-    <SelectTrigger class="ui-select-trigger">
+    <SelectTrigger class="ui-select-trigger" :aria-label="ariaLabel">
       <SelectValue :placeholder="placeholder || t('common.please_select')">
         {{ selected_label || placeholder || t('common.please_select') }}
       </SelectValue>
@@ -70,6 +76,7 @@ const selected_label = computed(() => {
 .ui-select-content {
   position: relative;
   min-width: var(--reka-select-trigger-width, 120px);
+  max-height: var(--reka-select-content-available-height);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);

@@ -12,6 +12,7 @@ from Core.Logging import exception_logger, logger
 from Core.Network import github_download, request
 
 from .Config import config_manager
+from .GroupServers import group_server_manager
 
 # Release 资产中 UniBot.zip 的资源名
 UNIBOT_ZIP_ASSET = 'UniBot.zip'
@@ -49,7 +50,8 @@ class VersionManager:
             # 函数内导入：本模块位于插件加载前的早期导入链，禁止顶层引入插件托管包（alconna / uninfo）
             from Core.Utils import send_message_to_groups
 
-            if await send_message_to_groups(f'检测到新版本 {self.latest_version}，请及时更新！'):
+            targets = group_server_manager.update_groups()
+            if targets and await send_message_to_groups(f'检测到新版本 {self.latest_version}，请及时更新！', targets):
                 self.notified_version = self.latest_version
                 logger.info('Update notice sent to message groups.')
 

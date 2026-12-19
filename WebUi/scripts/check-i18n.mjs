@@ -27,6 +27,10 @@ const DYNAMIC_KEY_PREFIXES = [
   'task_center.msg_',
   // 服务器类型标签：utils/server.js 的 SERVER_TYPE_META 常量表引用
   'servers.type_',
+  // 群服路由、判断结果和字段名由 API 返回。
+  'group_servers.fields.',
+  'group_servers.routes.',
+  'group_servers.decisions.',
 ]
 
 function is_dynamic_key(key) {

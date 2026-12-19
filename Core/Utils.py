@@ -99,11 +99,11 @@ def get_platform_name(scope: str) -> str:
     return scope_mapping.get(scope, '未知平台')
 
 
-async def send_message_to_groups(message: str) -> bool:
-    """向配置中的所有平台群组发送消息。"""
+async def send_message_to_groups(message: str, group_ids: Iterable[str] | None = None) -> bool:
+    """向指定群聊发送消息，未指定时使用全局消息群。"""
     send_tasks = []
     try:
-        for group_info in config.message_groups:
+        for group_info in dict.fromkeys(config.message_groups if group_ids is None else group_ids):
             platform, separator, group_id = group_info.partition(':')
             if not separator or not group_id:
                 logger.warning(f'Invalid message group config: {group_info}')
@@ -114,7 +114,11 @@ async def send_message_to_groups(message: str) -> bool:
                 continue
             send_tasks.append(Target.group(group_id, scope).send(message))
         if send_tasks:
-            await asyncio.gather(*send_tasks)
+            results = await asyncio.gather(*send_tasks, return_exceptions=True)
+            for result in results:
+                if isinstance(result, Exception):
+                    logger.warning(f'群聊消息发送失败：{result}')
+            return not any(isinstance(result, BaseException) for result in results)
     except Exception as error:
         logger.warning(f'Failed to send group message: {error}')
         return False

@@ -22,6 +22,7 @@ async def startup() -> None:
     from Core.Config import config
     from Core.Extension import extension_manager
     from Core.Managers import background_manager, version_manager
+    from Core.Managers.GroupServers import group_server_manager
     from Core.Telemetry import telemetry
 
     if config.telemetry.enabled:
@@ -39,6 +40,7 @@ async def startup() -> None:
     data_manager.load()
     rate_limiter.start()
     webui_manager.init()
+    group_server_manager.load()
 
 
 @driver.on_shutdown

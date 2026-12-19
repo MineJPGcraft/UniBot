@@ -6,6 +6,7 @@ from typing import Any
 
 from Core.Builtin.Services import Servers
 from Core.Extension import extension_manager
+from Core.Managers.GroupServers import GroupServerManager
 from Core.RuntimeState import runtime_state
 
 
@@ -14,6 +15,7 @@ class _Adapter:
 
     def __init__(self, bots: dict[str, Any]) -> None:
         self.bots = bots
+        self.minecraft_config = SimpleNamespace(minecraft_ws_urls={'offline': []})
 
 
 class _Bot:
@@ -30,9 +32,11 @@ class _RconBot(_Bot):
         return f'§6已执行 {command}：§cOK'
 
 
-def test_server_service_lifecycle_and_selection(monkeypatch) -> None:
+def test_server_service_lifecycle_and_selection(monkeypatch, tmp_path) -> None:
     first = _Bot('survival')
     second = _Bot('creative')
+    group_server_manager = GroupServerManager(tmp_path / 'GroupServers.toml')
+    monkeypatch.setattr(Servers, 'group_server_manager', group_server_manager)
     monkeypatch.setattr(
         Servers,
         'get_adapter',
@@ -54,6 +58,7 @@ def test_server_service_lifecycle_and_selection(monkeypatch) -> None:
     assert service.get_server('2') is second
     assert service.get_server('creative') is second
     assert service.get_server('missing') is None
+    assert group_server_manager.server_ids(set(service.servers)) == {'survival', 'creative', 'offline'}
 
     asyncio.run(service.on_disable())
     assert service.check_online() is False

@@ -87,7 +87,7 @@ function is_changed(item, changed_ids, changed_keys) {
 }
 
 .group-item:hover {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  background: var(--hover);
   color: var(--text);
 }
 

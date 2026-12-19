@@ -281,9 +281,9 @@ class ExtensionLoader:
         visited: dict[str, int] = {}  # 0=临时标记, 1=已加入
 
         def visit(extension_id: str, stack: list[str]) -> None:
-            if visited.get(extension_id):
+            if visited.get(extension_id) == 1:
                 return
-            if visited.get(extension_id):
+            if visited.get(extension_id) == 0:
                 cycle = ' -> '.join(stack + [extension_id])
                 raise DependencyError(f'Circular dependency detected: {cycle}')
             visited[extension_id] = 0
@@ -296,7 +296,6 @@ class ExtensionLoader:
             stack.pop()
             visited[extension_id] = 1
             order.append(extension_id)
-
 
         # 先访问内置扩展，确保其命令类先登记
         for extension_id in sorted(extension_ids, key=lambda item: not records[item].builtin):

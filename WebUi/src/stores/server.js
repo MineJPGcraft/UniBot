@@ -32,8 +32,8 @@ export const useServerStore = defineStore('server', () => {
     return await http.get(`/api/servers/${encodeURIComponent(name)}/players`)
   }
 
-  async function broadcast_message(message) {
-    return await http.post('/api/servers/broadcast', { message })
+  async function broadcast_message(message, server_ids) {
+    return await http.post('/api/servers/broadcast', { message, server_ids })
   }
 
   return {

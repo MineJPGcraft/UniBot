@@ -1,17 +1,15 @@
 <script setup>
-import { ref, computed, onActivated, onMounted } from 'vue'
+import { computed, onActivated, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { storeToRefs } from 'pinia'
 import { useServerStore } from '@/stores/server'
 import { useAuthStore } from '@/stores/auth'
-import { use_toast } from '@/composables/use_toast'
 import { use_async_action } from '@/composables/use_async_action'
+import ServerBroadcastDialog from '@/components/servers/ServerBroadcastDialog.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Dialog from '@/components/ui/Dialog.vue'
-import Textarea from '@/components/ui/Textarea.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Spinner from '@/components/ui/Spinner.vue'
 import { server_type_icon, server_type_label } from '@/utils/server'
@@ -20,21 +18,16 @@ const router = useRouter()
 const { t } = useI18n()
 const server_store = useServerStore()
 const auth_store = useAuthStore()
-const toast = use_toast()
 const { run } = use_async_action()
 const { server_list, loading } = storeToRefs(server_store)
 
-const online_count = computed(() => server_list.value.filter((server) => server.online).length)
+const online_servers = computed(() => server_list.value.filter((server) => server.online))
 const page_summary = computed(() =>
   t('servers.servers_page_description', {
     total: server_list.value.length,
-    online: online_count.value,
+    online: online_servers.value.length,
   }),
 )
-
-const broadcast_open = ref(false)
-const broadcast_message = ref('')
-const broadcasting = ref(false)
 
 onMounted(() => {
   refresh()
@@ -53,23 +46,6 @@ onActivated(() => {
 async function refresh() {
   await run(() => server_store.fetch_server_list(), t('servers.servers_fetch_list_failed'))
 }
-
-async function submit_broadcast() {
-  if (!broadcast_message.value.trim()) {
-    toast.error(t('servers.servers_broadcast_empty'))
-    return
-  }
-  const ok = await run(
-    () => server_store.broadcast_message(broadcast_message.value.trim()),
-    t('servers.servers_broadcast_failed'),
-    broadcasting,
-  )
-  if (ok) {
-    toast.success(t('servers.servers_broadcast_success'))
-    broadcast_message.value = ''
-    broadcast_open.value = false
-  }
-}
 </script>
 
 <template>
@@ -80,10 +56,7 @@ async function submit_broadcast() {
         <p class="page-desc">{{ page_summary }}</p>
       </div>
       <div class="page-actions">
-        <Button v-if="auth_store.is_operator" variant="secondary" @click="broadcast_open = true">
-          <Icon icon="lucide:megaphone" width="15" />
-          {{ t('servers.servers_broadcast_button') }}
-        </Button>
+        <ServerBroadcastDialog v-if="auth_store.is_operator" :servers="online_servers" />
         <Button variant="secondary" icon-only @click="refresh">
           <Icon icon="lucide:refresh-cw" width="15" />
         </Button>
@@ -152,32 +125,24 @@ async function submit_broadcast() {
         </div>
       </article>
     </div>
-
-    <Dialog
-      v-model="broadcast_open"
-      :title="t('servers.servers_broadcast_dialog_title')"
-      :description="t('servers.servers_broadcast_dialog_description')"
-      :confirm-text="t('servers.servers_broadcast_send')"
-      :loading="broadcasting"
-      @confirm="submit_broadcast"
-    >
-      <div class="form-row">
-        <label class="form-label">{{ t('servers.servers_broadcast_message_label') }}</label>
-        <Textarea
-          v-model="broadcast_message"
-          :placeholder="t('servers.servers_broadcast_message_placeholder')"
-          :rows="4"
-        />
-      </div>
-    </Dialog>
   </div>
 </template>
 
 <style scoped>
 .server-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: var(--space-4);
+}
+
+@media (max-width: 600px) {
+  .page-header,
+  .page-actions {
+    flex-wrap: wrap;
+  }
+  .page-actions {
+    flex-shrink: 1;
+  }
 }
 
 .server-card {

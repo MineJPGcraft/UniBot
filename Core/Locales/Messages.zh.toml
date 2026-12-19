@@ -1,6 +1,9 @@
 # 本文件为机器人消息文案，可自由修改；保存后热生效。
 
 [core.events]
+server_connected = "服务器 {server} 已连接。"
+server_disconnected = "服务器 {server} 已断开。"
+no_group_delivery = "消息未送达。请检查关联群聊和接收设置。"
 player_join = "玩家 {player} 加入了游戏。"
 player_join_group = "玩家 {player} 加入了 [{server}] 服务器，喵～"
 fake_join_game = "[{server}] 机器人 {player} 加入了游戏。"
@@ -29,6 +32,7 @@ achievement_fallback = "{player} 达成了成就 [{title}]"
 achievement_unknown = "未知成就"
 
 [core.commands.send]
+no_server_delivery = "当前群聊没有可接收该消息的在线服务器。"
 description = "向已连接的服务器发送消息。"
 usage = "/send <消息内容>"
 arg_message = "要发送的消息内容"

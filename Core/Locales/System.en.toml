@@ -70,6 +70,11 @@ name = "Player Account Service"
 [builtin.background]
 name = "Background Job Service"
 
+[builtin.collector]
+name = "Data Statistics"
+description = "Tracks total bot messages, per-scene message counts and active groups for the WebUI statistics page."
+usage = "Collects data automatically in the background; view it on the WebUI \"Statistics\" page."
+
 [builtin.events]
 name = "Message Sync"
 description = "Handles player events and message syncing between chat platforms and Minecraft servers."
@@ -118,6 +123,7 @@ banned_retry = "Too many requests, please retry in {remain} seconds"
 rate_limited = "Too many requests, banned for {remain} seconds"
 
 [api.servers]
+invalid_broadcast_targets = "Select online servers as broadcast targets."
 service_unavailable = "Minecraft server service is unavailable"
 not_found = "Server [{name}] does not exist"
 command_empty = "Command cannot be empty"
@@ -481,3 +487,8 @@ msg_adapter_uninstalled = "Adapter {name} uninstalled"
 msg_downloading_update = "Downloading the new version…"
 msg_restarting = "Restarting the bot…"
 msg_update_success = "Update finished, restarting soon"
+[api.group_servers]
+load_failed = "Failed to load the group and server configuration. Fix Config/GroupServers.toml and restart."
+stale = "The configuration has changed. Refresh and try again."
+not_found = "This group or server could not be found."
+write_failed = "Failed to save the group and server configuration."

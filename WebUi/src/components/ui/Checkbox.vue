@@ -10,12 +10,7 @@ defineProps({
 </script>
 
 <template>
-  <CheckboxRoot
-    :checked="checked"
-    class="ui-checkbox"
-    :disabled="disabled"
-    @update:checked="(value) => (checked = value)"
-  >
+  <CheckboxRoot v-model="checked" class="ui-checkbox" :disabled="disabled">
     <CheckboxIndicator>
       <Icon icon="lucide:check" width="12" />
     </CheckboxIndicator>

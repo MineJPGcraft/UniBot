@@ -4,25 +4,22 @@ import hashlib
 import time
 
 from nonebot import get_driver, on_message
-from nonebot.plugin import PluginMetadata
 from nonebot.rule import Rule
 from nonebot_plugin_alconna.uniseg import UniMsg
 from nonebot_plugin_uninfo import SceneType, SupportScope, Uninfo
 
 from Core.Config import config
-from Core.I18n import i18n_deferred, text
+from Core.I18n import text
 from Core.Logging import logger
 from Core.Managers import config_manager
 from Core.RuntimeState import runtime_state
 
+from . import localized_plugin_metadata
+
 TOKEN_LENGTH = 10
 """令牌显示长度（取哈希前 N 位，大写十六进制）。"""
 
-__plugin_meta__ = PluginMetadata(
-    name=i18n_deferred('builtin.token.name'),
-    description=i18n_deferred('builtin.token.description'),
-    usage=i18n_deferred('builtin.token.usage'),
-)
+__plugin_meta__ = localized_plugin_metadata('builtin.token')
 
 driver = get_driver()
 

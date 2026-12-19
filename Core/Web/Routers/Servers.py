@@ -119,12 +119,15 @@ async def execute_command(
 async def broadcast_message(
     body: BroadcastRequest, current_user: dict = Depends(require_role(UserRole.admin, UserRole.operator))
 ):
-    """广播消息到所有服务器。"""
+    """向显式选择的在线服务器广播，旧客户端默认选择全部。"""
     if not body.message:
         return {'code': 1, 'data': None, 'message': text('servers.message_empty')}
     server_service = runtime_state.server_service
     if server_service is None:
         return {'code': 1, 'data': None, 'message': text('servers.service_unavailable')}
-    await server_service.broadcast(body.message)
+    targets = set(body.server_ids) if body.server_ids is not None else None
+    if targets is not None and (not targets or not targets <= server_service.servers.keys()):
+        return {'code': 1, 'data': None, 'message': text('servers.invalid_broadcast_targets')}
+    await server_service.broadcast(body.message, target_ids=targets)
     logger.info(f'WebUI broadcast message: {body.message}')
     return {'code': 0, 'data': None, 'message': 'ok'}

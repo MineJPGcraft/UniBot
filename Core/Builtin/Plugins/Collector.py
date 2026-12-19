@@ -4,23 +4,19 @@ from typing import Any
 
 from nonebot import get_driver, on_message
 from nonebot.adapters import Bot
-from nonebot.plugin import PluginMetadata
-from nonebot_plugin_uninfo import SceneType, SupportScope, Uninfo
+from nonebot_plugin_uninfo import Uninfo
 
 from Core.Logging import logger
 from Core.Managers import background_manager, statistics_manager
+from Core.Managers.GroupServers import group_server_manager
+from Core.Platforms.Groups import GROUP_SCENES, session_group_id
 from Core.Utils import get_platform_name
 
-__plugin_meta__ = PluginMetadata(
-    name='数据统计',
-    description='统计机器人发言总数、各场景消息量与活跃群聊，供 WebUI 统计页展示。',
-    usage='自动在后台收集数据，无需手动触发；可在 WebUI「统计」页查看。',
-)
+from . import localized_plugin_metadata
+
+__plugin_meta__ = localized_plugin_metadata('builtin.collector')
 
 driver = get_driver()
-
-# 群聊类会话场景（频道文本场景同样按群聊口径统计）
-GROUP_SCENES = (SceneType.GROUP, SceneType.GUILD, SceneType.CHANNEL_TEXT)
 
 # 判定为「发送消息」的 API 名称排除项（媒体上传、分片与撤回等不算发言）
 SEND_API_EXCLUDED = (
@@ -103,6 +99,7 @@ async def count_received_message(session: Uninfo) -> None:
     platform_name = get_platform_name(session.scope)
     group_key = group_name = None
     if session.scene.type in GROUP_SCENES and session.scene.id:
-        group_key = f'{SupportScope(session.scope).name}:{session.scene.id}'
+        group_key = session_group_id(session)
         group_name = session.scene.name or None
+        group_server_manager.remember_group(group_key, group_name)
     statistics_manager.record_received(platform_name, group_key=group_key, group_name=group_name)
