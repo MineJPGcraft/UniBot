@@ -8,6 +8,7 @@ from pathlib import Path
 
 # ===== 配置文件 =====
 CONFIG_TOML_PATH = Path('Config.toml')
+CUSTOM_COMMANDS_CONFIG_PATH = Path('Config') / 'CustomCommands.toml'
 GROUP_SERVER_CONFIG_PATH = Path('Config') / 'GroupServers.toml'
 ENV_PATH = Path('.env')
 PYPROJECT_PATH = Path('pyproject.toml')

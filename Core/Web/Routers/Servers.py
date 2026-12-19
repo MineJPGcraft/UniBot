@@ -2,7 +2,7 @@ import asyncio
 
 from fastapi import APIRouter, Depends
 
-from Core.Config import config
+from Core.Config import is_minecraft_command_allowed
 from Core.Constants import UserRole
 from Core.Logging import logger
 from Core.RuntimeState import runtime_state
@@ -13,16 +13,6 @@ from ..Schemas import BroadcastRequest, ExecuteCommandRequest
 from .Auth import get_current_user, require_role
 
 router = APIRouter(prefix='/api/servers', tags=['Servers'])
-
-
-def check_command_allowed(command: str) -> bool:
-    """检查指令是否在白名单/黑名单约束内。"""
-    command_name = command.strip().split()[0].lower() if command.strip() else ''
-    if config.command_minecraft_whitelist:
-        return command_name in [item.lower() for item in config.command_minecraft_whitelist]
-    if config.command_minecraft_blacklist:
-        return command_name not in [item.lower() for item in config.command_minecraft_blacklist]
-    return True
 
 
 @router.get('', summary='获取服务器列表')
@@ -91,7 +81,7 @@ async def execute_command(
     """在指定服务器执行 RCON 指令，name 为 all 时广播。"""
     if not body.command:
         return {'code': 1, 'data': None, 'message': text('servers.command_empty')}
-    if not check_command_allowed(body.command):
+    if not is_minecraft_command_allowed(body.command):
         return {'code': 1, 'data': None, 'message': text('servers.command_not_allowed')}
 
     server_service = runtime_state.server_service

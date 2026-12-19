@@ -28,6 +28,7 @@ from ...Schemas import (
 )
 from ..Auth import get_current_user, require_role
 from .Adapters import ADAPTER_CATALOG, PROTECTED_ADAPTER_MODULES
+from .CustomCommands import router as custom_commands_router
 from .Driver import compute_redundant_drivers, driver_packages, format_driver, merge_driver, shrink_driver
 from .GroupServers import router as group_servers_router
 from .Helpers import deep_merge, sanitize_none
@@ -36,6 +37,7 @@ from .Schema import build_config_groups, build_config_schema, build_env_groups, 
 
 router = APIRouter(prefix='/api/config', tags=['Config'])
 router.include_router(group_servers_router)
+router.include_router(custom_commands_router)
 
 
 async def run_adapter_install_task(context: TaskContext, adapter: dict, name: str) -> str:

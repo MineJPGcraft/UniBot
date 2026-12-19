@@ -31,6 +31,9 @@ import ConfigExtensionsPanel from '@/components/config/ConfigExtensionsPanel.vue
 // 异步组件：CodeEditor 依赖整条 CodeMirror，仅源码编辑弹窗用到，
 // 改为惰性加载，配置页挂载时不再阻塞路由切换。
 const CodeEditor = defineAsyncComponent(() => import('@/components/ui/CodeEditor.vue'))
+const ConfigCustomCommandsPanel = defineAsyncComponent(
+  () => import('@/components/config/ConfigCustomCommandsPanel.vue'),
+)
 const ConfigGroupServersPanel = defineAsyncComponent(
   () => import('@/components/config/group_servers/ConfigGroupServersPanel.vue'),
 )
@@ -55,6 +58,7 @@ const { t } = useI18n()
 const tabs = computed(() => [
   { value: 'toml', label: 'Config.toml', icon: 'lucide:file-cog' },
   { value: 'group-servers', label: t('group_servers.title'), icon: 'lucide:network' },
+  { value: 'custom-commands', label: t('custom_commands.title'), icon: 'lucide:square-terminal' },
   { value: 'env', label: t('config_view.tab_env'), icon: 'lucide:terminal' },
   { value: 'extensions', label: t('config_view.tab_extensions'), icon: 'lucide:puzzle' },
   { value: 'messages', label: t('config_view.tab_messages'), icon: 'lucide:message-square' },
@@ -219,6 +223,10 @@ config_store.fetch_env().catch(() => {
 
       <template #group-servers>
         <ConfigGroupServersPanel />
+      </template>
+
+      <template #custom-commands>
+        <ConfigCustomCommandsPanel />
       </template>
 
       <!-- 环境变量 -->

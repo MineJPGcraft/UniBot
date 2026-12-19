@@ -101,6 +101,14 @@ def _merge_toml(content: str) -> dict:
 config = Config.model_validate(_merge_toml(CONFIG_TOML_PATH.read_text('Utf-8')))
 
 
+def is_minecraft_command_allowed(command: str) -> bool:
+    """按控制台指令的首个单词匹配远程执行名单。"""
+    name = command.strip().split(maxsplit=1)[0].lower() if command.strip() else ''
+    if config.command_minecraft_whitelist:
+        return name in [item.lower() for item in config.command_minecraft_whitelist]
+    return name not in [item.lower() for item in config.command_minecraft_blacklist]
+
+
 def validate_config_content(content: str) -> str | None:
     """校验 Config.toml 文本内容是否可被正确加载，返回错误信息（合法返回 None）。"""
     try:

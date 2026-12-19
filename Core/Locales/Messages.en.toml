@@ -88,6 +88,9 @@ server_not_found = "Server [{server_flag}] does not exist! Please check the plug
 send_success = "Command sent to server [{server}]! Server replied: {result}"
 send_error = "Failed to send the command to server [{server_flag}]: {error}"
 
+[core.commands.custom]
+execution_failed = "Could not execute the custom command on server [{server}]."
+
 [core.commands.help]
 description = "Show help for all available commands."
 usage = "/help [command]"

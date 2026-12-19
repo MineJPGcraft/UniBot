@@ -7,7 +7,7 @@
  * - 可切换「占位符 / 原文」两种视图：原文视图直接编辑 `{name}` 原始文本；
  * - 输出即真正的消息模板（`{name}` 形式）。
  */
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { use_message_editor } from '@/composables/use_message_editor'
 
@@ -17,9 +17,15 @@ const props = defineProps({
   /** 该消息可用的占位符名（不含花括号） */
   placeholders: { type: Array, default: () => [] },
   placeholderHint: { type: String, default: '' },
+  /** 编辑区 DOM id（供外部 label 关联） */
+  editorId: { type: String, default: '' },
+  disabled: { type: Boolean, default: false },
+  /** 是否跟随消息编辑器的全局「原文 / 占位符」视图模式 */
+  followRawMode: { type: Boolean, default: true },
 })
 
-const { raw_mode } = use_message_editor()
+const { raw_mode: global_raw_mode } = use_message_editor()
+const raw_mode = computed(() => props.followRawMode && global_raw_mode.value)
 
 // 仅匹配非空占位符名，避免 `{}` 被渲染成不可见且删不掉的空标签。
 const TAG_PATTERN = /\{([a-zA-Z0-9_.]+)\}/g
@@ -170,7 +176,7 @@ function tag_at_caret(selection, side) {
 // ===== 键盘：整体跳过 / 删除标签 =====
 
 function handle_keydown(event) {
-  if (raw_mode.value) return
+  if (props.disabled || raw_mode.value) return
   // 输入法组合中（如中文拼音）的回车是“上屏”，不能拦截。
   if (event.key === 'Enter' && !event.isComposing) {
     event.preventDefault()
@@ -229,6 +235,10 @@ function remove_tag(tag) {
 // ===== 拖拽 =====
 
 function start_tag_drag(name, event) {
+  if (props.disabled) {
+    event.preventDefault()
+    return
+  }
   dragging_element = event.currentTarget
   dragging_name.value = name
   event.dataTransfer?.setData('text/plain', `{${name}}`)
@@ -237,6 +247,10 @@ function start_tag_drag(name, event) {
 }
 
 function start_palette_drag(name, event) {
+  if (props.disabled) {
+    event.preventDefault()
+    return
+  }
   const element = event.currentTarget
   dragging_element = null
   dragging_name.value = name
@@ -259,7 +273,7 @@ function end_drag(event) {
 }
 
 function on_dragover(event) {
-  if (!dragging_name.value) return
+  if (props.disabled || !dragging_name.value) return
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = dragging_element ? 'move' : 'copy'
   update_indicator(event.clientX, event.clientY)
@@ -348,7 +362,7 @@ function range_from_point(x, y) {
 }
 
 function on_drop(event) {
-  if (!dragging_name.value) return
+  if (props.disabled || !dragging_name.value) return
   event.preventDefault()
   hide_indicator()
   const range = range_from_point(event.clientX, event.clientY)
@@ -367,6 +381,7 @@ function on_drop(event) {
 
 /** 点击占位符：插入到光标处（无有效光标则追加到末尾）。 */
 function insert_placeholder(name) {
+  if (props.disabled) return
   if (raw_mode.value) {
     insert_plain_text(`{${name}}`)
     editor.value.focus()
@@ -475,10 +490,12 @@ function tag_label(name) {
 <template>
   <div ref="root" class="value-editor">
     <div
+      :id="editorId || undefined"
       ref="editor"
       class="value-surface"
-      :class="{ 'value-surface--raw': raw_mode }"
-      contenteditable="true"
+      :class="{ 'value-surface--raw': raw_mode, 'value-surface--disabled': disabled }"
+      :contenteditable="disabled ? 'false' : 'true'"
+      :aria-disabled="disabled ? 'true' : undefined"
       spellcheck="false"
       @input="on_input"
       @keydown="handle_keydown"
@@ -500,8 +517,11 @@ function tag_label(name) {
         v-for="name in placeholders"
         :key="name"
         class="ph-tag ph-tag--palette"
-        draggable="true"
-        :class="{ 'ph-tag--dragging': dragging_name === name }"
+        :draggable="!disabled"
+        :class="{
+          'ph-tag--dragging': dragging_name === name,
+          'ph-tag--palette-disabled': disabled,
+        }"
         @dragstart="start_palette_drag(name, $event)"
         @dragend="end_drag"
         @click="insert_placeholder(name)"
@@ -573,6 +593,16 @@ function tag_label(name) {
   font-family: var(--font-mono);
 }
 
+.value-surface--disabled {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.value-surface--disabled:hover {
+  border-color: var(--border);
+}
+
 /* 占位符标签由 JS 动态创建，需 :deep 才能命中作用域样式 */
 .value-editor :deep(.ph-tag) {
   display: inline-block;
@@ -616,5 +646,15 @@ function tag_label(name) {
 .value-editor .ph-tag--palette:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.value-editor .ph-tag--palette-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.value-editor .ph-tag--palette-disabled:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-secondary);
 }
 </style>

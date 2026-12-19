@@ -12,6 +12,7 @@ import layout from './messages/layout.json'
 import login from './messages/login.json'
 import dashboard from './messages/dashboard.json'
 import config_view from './messages/config_view.json'
+import custom_commands from './messages/custom_commands.json'
 import group_servers from './messages/group_servers.json'
 import extensions from './messages/extensions.json'
 import servers from './messages/servers.json'
@@ -42,6 +43,7 @@ const MESSAGE_MODULES = {
   dashboard,
   config_view,
   group_servers,
+  custom_commands,
   extensions,
   servers,
   players,

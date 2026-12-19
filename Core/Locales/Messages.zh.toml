@@ -88,6 +88,9 @@ server_not_found = "服务器 [{server_flag}] 不存在！请检查插件配置�
 send_success = "命令已发送到服务器 [{server}]！服务器回应：{result}"
 send_error = "向服务器 [{server_flag}] 发送指令失败：{error}"
 
+[core.commands.custom]
+execution_failed = "服务器 [{server}] 的自定义指令执行失败！"
+
 [core.commands.help]
 description = "查看所有可用命令的帮助信息。"
 usage = "/help [命令名称]"
