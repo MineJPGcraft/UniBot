@@ -16,7 +16,7 @@ RUN uv sync --no-dev \
     --no-cache
 
 # 前端构建阶段：WebUI 源码随核心仓库分发，镜像内构建产物后拷入运行时镜像
-FROM oven-sh/bun:1 AS webui-builder
+FROM oven/bun:1 AS webui-builder
 
 WORKDIR /webui
 
