@@ -36,6 +36,7 @@ it('以指令列表和编辑卡片管理指令，插入占位符并保存配置'
   ])
 
   await wrapper.get('input[id$="-name"]').setValue('online')
+  await wrapper.get('input[id$="-description"]').setValue('Show online players')
   await wrapper.get('input[id$="-server"]').setValue('survival')
   await wrapper.get('input[id$="-command"]').setValue('list')
   const surface = wrapper.get('.value-surface')
@@ -72,6 +73,7 @@ it('以指令列表和编辑卡片管理指令，插入占位符并保存配置'
   const commands = [
     {
       name: 'online',
+      description: 'Show online players',
       enabled: true,
       admin_only: false,
       action: {

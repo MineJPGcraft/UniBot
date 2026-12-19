@@ -77,8 +77,7 @@ usage = "Collects data automatically in the background; view it on the WebUI \"S
 
 [builtin.custom_commands]
 name = "Custom commands"
-description = "Listen for and execute configured chat commands."
-usage = "Send a configured custom command in an authorized group."
+description = "Register and execute configured chat commands."
 
 [builtin.events]
 name = "Message Sync"
@@ -128,6 +127,7 @@ banned_retry = "Too many requests, please retry in {remain} seconds"
 rate_limited = "Too many requests, banned for {remain} seconds"
 
 [api.custom_commands]
+service_unavailable = "The custom command service is unavailable."
 name_conflict = "These names conflict with existing commands or aliases: {names}"
 configuration_conflict = "The custom command settings changed or could not be read. Refresh the page and retry."
 write_failed = "Could not save the custom command settings."

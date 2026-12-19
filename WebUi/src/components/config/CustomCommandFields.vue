@@ -92,6 +92,21 @@ const server_label = computed(() => {
             {{ t('custom_commands.name_hint') }}
           </p>
         </div>
+        <div class="form-row">
+          <label class="form-label" :for="field_id + '-description'">
+            {{ t('custom_commands.command_description') }}
+          </label>
+          <Input
+            :id="field_id + '-description'"
+            v-model="command.description"
+            maxlength="200"
+            :disabled="disabled"
+            :aria-describedby="field_id + '-description-hint'"
+          />
+          <p :id="field_id + '-description-hint'" class="form-hint">
+            {{ t('custom_commands.command_description_hint') }}
+          </p>
+        </div>
         <div class="switch-grid">
           <div class="switch-row">
             <Switch

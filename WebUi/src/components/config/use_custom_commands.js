@@ -17,6 +17,7 @@ function serialize_item(command) {
 function default_command() {
   return {
     name: '',
+    description: '',
     enabled: true,
     admin_only: true,
     action: { type: 'minecraft_command', server: '', command: '', reply: '{response}' },

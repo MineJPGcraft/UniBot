@@ -98,6 +98,15 @@ class CommandManager:
         """返回全部已登记命令：稳定 command_id -> 命令实例。"""
         return self._registry.all()
 
+    def get_command_names(self, *, exclude_owner: str | None = None) -> set[str]:
+        """返回已登记的命令名称与别名。"""
+        return {
+            name
+            for command_id, command in self._registry.all().items()
+            if exclude_owner is None or self._registry.owner_of(command_id) != exclude_owner
+            for name in (command.name, *command.aliases)
+        }
+
     # ----- 校验阶段 -----
 
     def _validate_node(self, command: Command, extension_id: str, path: list[str]) -> None:

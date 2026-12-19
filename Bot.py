@@ -22,7 +22,6 @@ async def startup() -> None:
     from Core.Config import config
     from Core.Extension import extension_manager
     from Core.Managers import background_manager, version_manager
-    from Core.Managers.CustomCommands import custom_command_manager
     from Core.Managers.GroupServers import group_server_manager
     from Core.Telemetry import telemetry
 
@@ -32,7 +31,6 @@ async def startup() -> None:
     asyncio.create_task(version_manager.init())
 
     await background_manager.start()
-    await asyncio.to_thread(custom_command_manager.load)
     await extension_manager.start()
 
     # 启动钩子在 main() 插件加载完成后执行，此时导入 Core.Web 是安全的
@@ -171,7 +169,6 @@ def main():
     nonebot.load_plugin('Core.Builtin.Plugins.Extensions')
     for builtin_plugin in (
         'Core.Builtin.Plugins.Collector',
-        'Core.Builtin.Plugins.CustomCommands',
         'Core.Builtin.Plugins.Events',
         'Core.Builtin.Plugins.Token',
     ):

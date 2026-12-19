@@ -5,7 +5,7 @@
  * 左侧为指令列表、右侧为选中指令的编辑卡片；标签页顶部提供
  * 改动计数、撤销与保存。
  */
-import { computed, onMounted, ref, useId } from 'vue'
+import { onMounted, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -36,35 +36,26 @@ const {
   enabled_count,
   load_commands,
   select_command,
-  add_command: add_draft_command,
+  add_command,
   remove_command: remove_draft_command,
   revert_changes,
   save_commands,
 } = use_custom_commands()
 
-const busy = computed(() => saving.value)
-
-function sync_item_keys() {
-  item_keys.value = commands.value.map((_, index) => key_for(index))
-}
-
-async function handle_load() {
-  await load_commands()
-  sync_item_keys()
-}
-
-function handle_add() {
-  add_draft_command()
-  sync_item_keys()
-}
+watch(
+  () => commands.value.length,
+  () => {
+    item_keys.value = commands.value.map((_, index) => key_for(index))
+  },
+  { immediate: true },
+)
 
 function handle_remove(index) {
   remove_key(index)
   remove_draft_command(index)
-  sync_item_keys()
 }
 
-onMounted(handle_load)
+onMounted(load_commands)
 </script>
 
 <template>
@@ -102,7 +93,7 @@ onMounted(handle_load)
 
       <div v-else-if="!configuration_loaded" class="card">
         <EmptyState icon="lucide:square-terminal" :title="t('custom_commands.fetch_failed')">
-          <Button variant="secondary" size="sm" @click="handle_load">
+          <Button variant="secondary" size="sm" @click="load_commands">
             {{ t('common.retry') }}
           </Button>
         </EmptyState>
@@ -119,7 +110,7 @@ onMounted(handle_load)
           :title="t('custom_commands.empty')"
           :description="t('custom_commands.empty_hint')"
         >
-          <Button variant="primary" size="sm" @click="handle_add">
+          <Button variant="primary" size="sm" @click="add_command">
             <Icon icon="lucide:plus" width="15" />
             {{ t('custom_commands.add') }}
           </Button>
@@ -136,15 +127,15 @@ onMounted(handle_load)
           :saved-commands="saved_commands"
           :selected-index="selected_index"
           :can-add="commands.length < 100"
-          :disabled="busy"
+          :disabled="saving"
           @select="select_command"
-          @add="handle_add"
+          @add="add_command"
         />
         <CustomCommandFields
           v-if="selected_command"
           v-model="commands[selected_index]"
           :server-options="field_id + '-servers'"
-          :disabled="busy"
+          :disabled="saving"
           @remove="handle_remove(selected_index)"
         />
       </div>

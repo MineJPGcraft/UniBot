@@ -77,8 +77,7 @@ usage = "自动在后台收集数据，无需手动触发；可在 WebUI「统�
 
 [builtin.custom_commands]
 name = "自定义指令"
-description = "监听和执行已配置的聊天指令。"
-usage = "在指令群中发送已配置的自定义指令。"
+description = "注册和执行已配置的聊天指令。"
 
 [builtin.events]
 name = "消息互通"
@@ -128,6 +127,7 @@ banned_retry = "请求过于频繁，请 {remain} 秒后再试"
 rate_limited = "请求过于频繁，已封禁 {remain} 秒"
 
 [api.custom_commands]
+service_unavailable = "自定义指令服务不可用。"
 name_conflict = "以下名称与现有指令或别名冲突：{names}"
 configuration_conflict = "自定义指令配置已更新或读取失败，请刷新页面后重试。"
 write_failed = "无法保存自定义指令配置。"
