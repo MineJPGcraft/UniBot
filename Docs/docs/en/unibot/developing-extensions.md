@@ -25,7 +25,7 @@ At load time, the framework discovers, validates, and assembles extensions unifo
 Each code extension must create **exactly one** `Extension` instance during module import, usually named `extension`:
 
 ```python
-from Scripts.Extensions import Extension
+from Core.Extension import Extension
 
 extension = Extension(
     id='WeatherExt',
@@ -38,7 +38,7 @@ extension = Extension(
 Metadata can be declared through constructor arguments, or as class attributes on an `Extension` subclass:
 
 ```python
-from Scripts.Extensions import Extension
+from Core.Extension import Extension
 
 
 class WeatherExtension(Extension):
@@ -75,7 +75,7 @@ Both forms produce exactly the same runtime contract. It is recommended to creat
 Suitable for simple commands; a single file is enough:
 
 ```python title="Extensions/Hello.py"
-from Scripts.Extensions import Command, Extension
+from Core.Extension import Command, Extension
 
 extension = Extension(id='Hello', name='你好', version='1.0.0', types=('command',))
 
@@ -91,12 +91,14 @@ class HelloCommand(Command):
 
 The `extension.id` of a single-file extension must match the file name. Single-file extensions also have the injected `config`, `data`, logger and lifecycle methods; they cannot bypass these boundaries by directly importing internal modules.
 
+> Note: single-file extensions are **imported during the discovery phase** (module top-level code runs to read the manifest). Top-level code must therefore be safely re-executable and idempotent, and must not rely on runtime state that only exists after NoneBot finishes initializing (such as connected adapters or bot instances); put logic that needs that state into lifecycle methods like `on_load()`.
+
 ### Directory Extension
 
 Suitable for complete extensions with multiple modules, configuration, and dependencies:
 
 ```python title="Extensions/WeatherExt/__init__.py"
-from Scripts.Extensions import Extension
+from Core.Extension import Extension
 
 extension = Extension()
 
@@ -149,6 +151,7 @@ name = "myengine"               # Renderer name, must match BaseRenderer.name
 [template]                      # Only needed for template extensions
 entry = "Templates"             # Template root directory (relative to the extension package root)
 resources = []                  # Optional resource extension ids, forming the resource lookup scope in declaration order
+renderers = []                  # Optional renderer engine names supported by this template (empty = unrestricted)
 
 [resources]                     # Only needed for resource extensions
 root = "Resources"              # Resources root directory (relative to the extension package root)
@@ -167,7 +170,7 @@ root = "Resources"              # Resources root directory (relative to the exte
 | `[dependencies]` | `extensions` | Dependent extension ids, used for topological sorting and missing-dependency detection |
 | `[dependencies]` | `python` | Third-party Python dependencies to install |
 | `[renderer]` | `name` | Renderer name, must match the registered `BaseRenderer.name` |
-| `[template]` | `entry` / `resources` | Template root directory and resource dependencies |
+| `[template]` | `entry` / `resources` / `support_renders` | Template root directory, resource dependencies and supported rendering engines (`support_renders` required, `["*"]` = all) |
 | `[resources]` | `root` | Resources root directory |
 :::
 
@@ -249,7 +252,7 @@ Command extensions define the main command by inheriting `Command` and register 
 
 ```python
 # Extensions/Greet/__init__.py
-from Scripts.Extensions import Command, Extension, SubCommand
+from Core.Extension import Command, Extension, SubCommand
 from nonebot_plugin_alconna import Match
 
 extension = Extension(config_model=None)
@@ -292,6 +295,18 @@ class GreetCommand(Command):
 | `declare()` | Declare parameters and subcommands |
 | `handler` | Main command handler; carries the content to send via `return` |
 | `image_handler` | Render handler in image mode (optional) |
+| `parent` | Held by **subcommands only**, pointing at the direct parent command instance (main commands have no such attribute) |
+:::
+
+::: tip Accessing the parent command
+`parent` is defined on `SubCommand`; the framework passes the parent command instance when instantiating a subcommand, so a subcommand can call shared methods defined on the parent class. Annotate the parent type with the generic parameter to get full type hints:
+
+```python
+class Check(SubCommand['BroadcastCommand']):
+    async def handler(self) -> str:
+        # Call a shared method defined on the parent command class
+        return self.parent.render_summary()
+```
 :::
 
 ### Parameter Declaration
@@ -347,7 +362,7 @@ Define reusable service capabilities by inheriting `Service` and register them w
 
 ```python
 from pydantic import BaseModel, Field
-from Scripts.Extensions import Extension, Service
+from Core.Extension import Extension, Service
 
 
 class GreetConfig(BaseModel):
@@ -392,19 +407,19 @@ UniBot ships three `api` type extensions with the framework, ready to use out of
 |------|--------|--------|------|
 | `Players` | `PlayerService` | `player` | Player binding data management |
 | `Servers` | `ServerService` | `server` | Minecraft server interaction |
-| `Task` | `TaskService` | `task` | Scheduled task management |
+| `Background` | `BackgroundService` | `background` | Background job scheduling |
 :::
 
 Lookup supports both **service class** and **registered name** forms; looking up by class additionally validates the actual type:
 
 ```python
-from Scripts.Extensions.Builtin.Services.Players import PlayerService
-from Scripts.Extensions.Builtin.Services.Servers import ServerService
-from Scripts.Extensions.Builtin.Services.Task import TaskService
+from Core.Builtin.Services.Players import PlayerService
+from Core.Builtin.Services.Servers import ServerService
+from Core.Builtin.Services.Background import BackgroundService
 
 player_service = extension.api.get(PlayerService)  # by class; raises TypeError on type mismatch
 server_service = extension.api.get('server')  # by registered name
-task_service = extension.api.get(TaskService)
+background_service = extension.api.get(BackgroundService)
 if player_service is None:
     # Service not registered or its extension is disabled; check for None before use
     ...
@@ -437,26 +452,28 @@ Extension id `Servers`; encapsulates server query, command execution, and messag
 | `check_online() -> bool` | Whether any server is online |
 | `execute(command) -> dict[str, str \| None]` | Execute a console command on all servers; returns `{name: result}`, `None` on failure |
 | `get_status(server) -> dict` | Get a single server's status (online, version, player count, CPU, memory, etc.) |
-| `get_player_list(server) -> tuple[list[str], int]` | Get a single server's player list and player cap |
+| `get_player_list(server) -> tuple[list[str], int]` | Get a single server's player list and player cap via the QueQiao `get_player_list` API |
 | `broadcast(message, except_server='') -> dict[str, None]` | Broadcast a message to all servers, optionally excluding a specific server |
 :::
 
-### TaskService — Scheduled Task Service
+### BackgroundService — Background Job Service
 
-Extension id `Task`; wraps the global `TaskManager` scheduling capability, proxying the `Scripts.Managers.task_manager` singleton without duplicating scheduling state.
+Extension id `Background`; wraps the global `BackgroundManager` periodic/delayed scheduling capability, proxying the `Core.Managers.background_manager` singleton without duplicating scheduling state.
 
-::: table title="TaskService Methods" copy="all"
+> Different from the Task Center (`TaskCenter`, see the API reference): this service only handles **periodic/delayed jobs**, while the Task Center handles submission, progress, and cancellation.
+
+::: table title="BackgroundService Methods" copy="all"
 | Method | Description |
 |------|------|
-| `started` (property) | Whether the task manager has started scheduling |
-| `task_names` (property) | Names of all registered tasks |
-| `add(name, runner, interval, *, immediate=False) -> bool` | Register a task that runs at a fixed interval; with `immediate=True` it runs once first, then waits |
-| `add_once(name, runner, delay) -> bool` | Register a one-shot task that runs once after the given delay and auto-unregisters |
-| `remove(name) -> bool` | Unregister and stop a task; returns `False` if not registered |
-| `get(name) -> ScheduledTask \| None` | Get a task object by name |
-| `status() -> dict` | Snapshot of all tasks' config and running state, for debugging and WebUI display |
-| `start_task(name) -> bool` | Start scheduling a single registered task; skips if already running |
-| `stop_task(name) -> bool` | Stop scheduling a single task without affecting its registration |
+| `started` (property) | Whether the scheduler has started |
+| `job_names` (property) | Names of all registered jobs |
+| `add(name, runner, interval, *, immediate=False) -> bool` | Register a job that runs at a fixed interval; with `immediate=True` it runs once first, then waits |
+| `add_once(name, runner, delay) -> bool` | Register a one-shot job that runs once after the given delay and auto-unregisters |
+| `remove(name) -> bool` | Unregister and stop a job; returns `False` if not registered |
+| `get(name) -> BackgroundJob \| None` | Get a job object by name |
+| `status() -> dict` | Snapshot of all jobs' config and running state, for debugging and WebUI display |
+| `start_job(name) -> bool` | Start scheduling a single registered job; skips if already running |
+| `stop_job(name) -> bool` | Stop scheduling a single job without affecting its registration |
 :::
 
 ### Example: Broadcast Extension
@@ -476,8 +493,8 @@ types = ["command"]
 ```
 
 ```python title="Extensions/BroadcastExt/__init__.py"
-from Scripts.Extensions import Command, Extension, SubCommand
-from Scripts.Extensions.Builtin.Services.Servers import ServerService
+from Core.Extension import Command, Extension, SubCommand
+from Core.Builtin.Services.Servers import ServerService
 
 extension = Extension()
 
@@ -530,7 +547,7 @@ Key points:
 Renderer extensions provide engine capabilities for image rendering. Inherit `BaseRenderer` and implement `setup` / `render` / `shutdown`:
 
 ```python
-from Scripts.Extensions import BaseRenderer, Extension
+from Core.Extension import BaseRenderer, Extension
 
 extension = Extension(config_model=None)
 
@@ -576,7 +593,7 @@ Different renderers may load local / online resources differently: for example, 
 Renderers can override `deal_online_asset()` / `deal_file_asset()` to adjust the conversion logic:
 
 ```python
-from Scripts.Extensions import BaseRenderer, Extension, FileAsset
+from Core.Extension import BaseRenderer, Extension, FileAsset
 
 
 @extension.register_renderer
@@ -608,6 +625,7 @@ types = ["template"]
 [template]
 entry = "Templates"
 resources = ["DefaultResources"]
+support_renders = ["*"]
 
 [template.config_schema.primary_color]
 type = "color"
@@ -691,7 +709,7 @@ If the template needs to display resources such as images / fonts, the extension
 ```python
 from pathlib import Path
 
-from Scripts.Extensions import FileAsset, OnlineAsset
+from Core.Extension import FileAsset, OnlineAsset
 
 return await extension.render_image(
     'Card',
@@ -706,7 +724,8 @@ return await extension.render_image(
 
 - `FileAsset(path)` marks a local file; `OnlineAsset(url)` marks an online URL; the wrappers apply recursively to dicts / lists in the context.
 - Use the corresponding key directly in the template, without worrying about reference differences between engines (html2pic / Playwright).
-- The template package is selected by the core's `config.image.template`; the `template` parameter is the template name within the package.
+- The template package is selected by the core's `config.image.template` (falling back to `Default` when missing); the `template` parameter is the template name within the package.
+- A template must declare its supported rendering engines via `[template].support_renders`; when the current engine is unsupported, the framework automatically switches to an installed, available engine from the declaration.
 - `config` in the Jinja context always comes from the currently selected template package, unrelated to the calling extension's config.
 - Unbound state, image mode disabled, missing template, disabled resource dependency, or unavailable renderer all give clear exceptions or logs.
 
@@ -735,7 +754,7 @@ class WeatherExtension(Extension):
 
 Rules:
 
-- `on_load()` / `on_enable()` run in topological order (depended-on extensions run first); on failure, the extensions enabled in this run are rolled back.
+- `on_load()` / `on_enable()` run in topological order (depended-on extensions run first); a failed extension is cleaned up locally, its dependents become unavailable, and unrelated extensions keep running.
 - At shutdown, `on_disable()` runs in reverse topological order of dependencies; a single extension's cleanup failure does not block other extensions from shutting down.
 - `on_disable()` only releases resources that were started; ==it does not delete config or business data==.
 
@@ -756,12 +775,12 @@ UniBot ships 8 command extensions with the framework; all are ordinary `Command`
 | `Server` | `ServerCommand` | `/server` | `builtin:server` | Server list |
 :::
 
-Command extensions can override any built-in command through **class inheritance**: inherit the built-in `Command` class and override the fields or methods you want to change, while still reusing the inherited business logic. The built-in command classes are imported from `Scripts.Extensions.Builtin.Commands`:
+Command extensions can override any built-in command through **class inheritance**: inherit the built-in `Command` class and override the fields or methods you want to change, while still reusing the inherited business logic. The built-in command classes are imported from `Core.Builtin.Commands`:
 
 ```python
 # Extensions/MyListExt/Commands.py
-from Scripts.Extensions import Extension
-from Scripts.Extensions.Builtin.Commands.List import ListCommand
+from Core.Extension import Extension
+from Core.Builtin.Commands.List import ListCommand
 
 
 extension = Extension()
@@ -780,8 +799,8 @@ Only override part of the behavior, keeping the rest built-in:
 
 ```python
 # Extensions/MyBotExt/Commands.py
-from Scripts.Extensions import Extension
-from Scripts.Extensions.Builtin.Commands.Bot import BotCommand
+from Core.Extension import Extension
+from Core.Builtin.Commands.Bot import BotCommand
 
 
 extension = Extension()

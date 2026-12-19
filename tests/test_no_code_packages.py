@@ -9,11 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from Scripts.Extensions import ExtensionState, ExtensionType, command_manager, extension_manager
-from Scripts.Extensions.Base import TemplateFieldConfig, parse_manifest
-from Scripts.Extensions.Errors import ExtensionError, ManifestError
-from Scripts.Extensions.Loader import ExtensionLoader
-from Scripts.Extensions.Renderer import build_template_config_model
+from Core.Extension import ExtensionState, ExtensionType, extension_manager
+from Core.Extension.Errors import ExtensionError, ManifestError
+from Core.Extension.Manifest import TemplateFieldConfig, parse_manifest
+from Core.Extension.Runtime.Loader import ExtensionLoader
+from Core.Extension.Runtime.Registries import ExtensionRecord
+from Core.Extension.TemplateConfig import build_template_config_model
 
 _TEMPLATE_TOML = """
 [manifest]
@@ -37,6 +38,7 @@ python = []
 [template]
 entry = "Templates"
 resources = ["TestResources"]
+support_renders = ["*"]
 
 [template.config_schema.primary_color]
 type = "color"
@@ -79,6 +81,7 @@ types = ["template", "api"]
 
 [template]
 entry = "Templates"
+support_renders = ["*"]
 """
 
 _COMBINED_TOML = """
@@ -95,22 +98,27 @@ types = ["template", "resources"]
 
 [template]
 entry = "Templates"
+support_renders = ["*"]
 
 [resources]
 root = "Resources"
 """
 
 
-def _info(tmp_path: Path, toml: str) -> SimpleNamespace:
-    """构造一个最小 DiscoveredExtension 替身（仅需要 directory 与 manifest）。"""
-    return SimpleNamespace(directory=tmp_path, manifest=parse_manifest(toml))
+def _info(tmp_path: Path, toml: str) -> ExtensionRecord:
+    """构造带清单与包目录的扩展记录。"""
+    return ExtensionRecord(
+        manifest=parse_manifest(toml), directory=tmp_path, single_file=False, enabled=True
+    )
 
 
 class TestTemplatePackage:
     def test_commit_template_package_registers_template(self, tmp_path):
         (tmp_path / 'Templates').mkdir()
         info = _info(tmp_path, _TEMPLATE_TOML)
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         loader._commit_template_package('TestTemplate', info)
         # 展示信息由 _import_and_load 阶段登记（此处模拟）
         loader._register_no_code_display('TestTemplate', info, ExtensionState.enabled, '')
@@ -130,7 +138,9 @@ class TestTemplatePackage:
         assert info['config_schema']['properties']['primary_color']['format'] == 'color'
 
     def test_commit_template_package_missing_entry_raises(self, tmp_path):
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         with pytest.raises(ManifestError, match='entry directory'):
             loader._commit_template_package('TestTemplate', _info(tmp_path, _TEMPLATE_TOML))
 
@@ -153,12 +163,16 @@ class TestTemplatePackage:
 class TestResourcesPackage:
     def test_commit_resources_package_registers_resources(self, tmp_path):
         (tmp_path / 'Resources').mkdir()
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         loader._commit_resources_package('TestResources', _info(tmp_path, _RESOURCES_TOML))
         assert extension_manager.resources['TestResources'] == tmp_path / 'Resources'
 
     def test_commit_resources_package_missing_root_raises(self, tmp_path):
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         with pytest.raises(ManifestError, match='root directory'):
             loader._commit_resources_package('TestResources', _info(tmp_path, _RESOURCES_TOML))
 
@@ -172,7 +186,9 @@ class TestCommitNoCodePackage:
     def test_mixed_commit_registers_template_part(self, tmp_path):
         # 混合扩展的无代码部分照常静态注册
         (tmp_path / 'Templates').mkdir()
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         loader._commit_no_code_package('Mixed', _info(tmp_path, _MIXED_TOML))
         assert 'Mixed' in extension_manager.templates
         assert extension_manager.templates['Mixed'].templates_dir == tmp_path / 'Templates'
@@ -182,7 +198,9 @@ class TestCommitNoCodePackage:
         (tmp_path / 'Templates').mkdir()
         (tmp_path / 'Resources').mkdir()
         info = _info(tmp_path, _COMBINED_TOML)
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         loader._commit_no_code_package('TestCombined', info)
         assert 'TestCombined' in extension_manager.templates
         assert extension_manager.templates['TestCombined'].templates_dir == tmp_path / 'Templates'
@@ -192,11 +210,73 @@ class TestCommitNoCodePackage:
         # 无代码包不创建 Extension 实例，不进 registry
         (tmp_path / 'Templates').mkdir()
         info = _info(tmp_path, _TEMPLATE_TOML)
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         loader._commit_template_package('TestTemplate', info)
         loader._register_no_code_display('TestTemplate', info, ExtensionState.enabled, '')
         assert 'TestTemplate' not in extension_manager.registry
         assert extension_manager.no_code_info['TestTemplate']['state'] == 'enabled'
+
+    def test_runtime_failed_dependency_blocks_template_package(self, tmp_path):
+        from Core.Extension import Extension, ExtensionMetadata
+
+        (tmp_path / 'Templates').mkdir()
+        manifest = parse_manifest(_TEMPLATE_TOML.replace('TestTemplate', 'DependentTemplate'))
+        manifest.dependencies.extensions.append('FailedProvider')
+        info = SimpleNamespace(directory=tmp_path, manifest=manifest, mark_state=lambda state, reason=None: None)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
+        loader._commit_template_package('DependentTemplate', info)
+        loader._register_no_code_display('DependentTemplate', info, ExtensionState.enabled, '')
+        provider_manifest = parse_manifest("""
+            [extension]
+            id = "FailedProvider"
+            name = "FailedProvider"
+            version = "1.0.0"
+            types = ["api"]
+        """)
+        provider = Extension()
+        provider._set_metadata(ExtensionMetadata(provider_manifest))
+        provider.state = ExtensionState.failed
+        dependent_manifest = parse_manifest("""
+            [extension]
+            id = "CodeDependent"
+            name = "CodeDependent"
+            version = "1.0.0"
+            types = ["api"]
+            [dependencies]
+            extensions = ["DependentTemplate"]
+        """)
+        code_dependent = Extension()
+        code_dependent._set_metadata(ExtensionMetadata(dependent_manifest))
+        code_dependent.state = ExtensionState.loaded
+        extension_manager.loader.extensions = [code_dependent]
+        extension_manager._registries.extensions.register_record(
+            'DependentTemplate', ExtensionRecord(manifest, tmp_path, False, True, _state=ExtensionState.enabled)
+        )
+        extension_manager._registries.extensions.register_record(
+            'FailedProvider', ExtensionRecord(
+                provider_manifest, tmp_path, False, True, instance=provider, _state=ExtensionState.failed
+            )
+        )
+        extension_manager._registries.extensions.register_record(
+            'CodeDependent', ExtensionRecord(
+                dependent_manifest, tmp_path, False, True, instance=code_dependent
+            )
+        )
+        extension_manager.loader.load_order = ['FailedProvider', 'DependentTemplate', 'CodeDependent']
+
+        import asyncio
+
+        asyncio.run(extension_manager.start())
+
+        record = extension_manager.records['DependentTemplate']
+        assert record.state is ExtensionState.blocked
+        assert record.failure_reason == '依赖扩展 FailedProvider 未启用'
+        assert 'DependentTemplate' not in extension_manager.templates
+        assert extension_manager.records['CodeDependent'].state is ExtensionState.blocked
 
 
 class TestExtensionTypes:
@@ -224,6 +304,7 @@ types = ["template", "command"]
 
 [template]
 entry = "Templates"
+support_renders = ["*"]
 
 [template.config_schema.title]
 type = "string"
@@ -231,7 +312,7 @@ default = "hi"
 """
 
 _HYBRID_CODE = """\
-from Scripts.Extensions import Command, Extension
+from Core.Extension import Command, Extension
 
 extension = Extension(id="Hybrid", name="Hybrid", version="1.0.0", types=("template", "command"))
 
@@ -260,16 +341,16 @@ class TestHybridExtension:
         (ext_dir / 'Extension.toml').write_text(_HYBRID_TOML, encoding='Utf-8')
         (ext_dir / '__init__.py').write_text(_HYBRID_CODE, encoding='Utf-8')
         sys.path.insert(0, str(tmp_path))
-        monkeypatch.setattr('Scripts.Extensions.Loader.EXTENSIONS_DIR', extension_dir)
-        monkeypatch.setattr('Scripts.Extensions.Loader.BUILTIN_DIR', builtin_dir)
-        monkeypatch.setattr('Scripts.Extensions.Loader.CONFIG_ROOT', tmp_path / 'Config')
-        monkeypatch.setattr('Scripts.Extensions.Loader.DATA_ROOT', tmp_path / 'Data')
+        monkeypatch.setattr('Core.Extension.Runtime.Loader.EXTENSIONS_DIR', extension_dir)
+        monkeypatch.setattr('Core.Extension.Runtime.Loader.BUILTIN_DIR', builtin_dir)
+        monkeypatch.setattr('Core.Extension.Runtime.Loader.CONFIG_ROOT', tmp_path / 'Config')
+        monkeypatch.setattr('Core.Extension.Runtime.Loader.DATA_ROOT', tmp_path / 'Data')
         yield extension_dir
         sys.path.remove(str(tmp_path))
         for name in list(sys.modules):
             if name.startswith('Extensions.'):
                 sys.modules.pop(name, None)
-        command_manager.cleanup_matchers()
+        extension_manager.command_manager.cleanup_matchers()
 
     def test_hybrid_loads_code_and_template_parts(self, hybrid_extension_dir):
         extension_manager.load()
@@ -278,7 +359,7 @@ class TestHybridExtension:
         extension = extension_manager.registry['Hybrid']
         assert extension.state is ExtensionState.loaded
         assert set(extension.metadata.types) == {ExtensionType.template, ExtensionType.command}
-        assert 'extension:Hybrid:ping' in command_manager._commands
+        assert 'extension:Hybrid:ping' in extension_manager.command_manager.get_command_nodes()
         # 无代码部分：模板包已静态注册（配置 schema 编译自清单）
         registration = extension_manager.templates['Hybrid']
         assert registration.templates_dir == hybrid_extension_dir / 'Hybrid' / 'Templates'

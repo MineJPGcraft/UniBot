@@ -89,6 +89,56 @@ Content-Type: application/json
 
 A bot restart is required for the change to take effect (handled by the Watchdog).
 
+### Read Message Texts
+
+```
+GET /api/config/messages?language=zh
+```
+
+Returns a nested tree grouped by the **namespace** of translation keys. Each namespace node carries `name` / `path` / `label` / `count` (messages in the subtree) / `modified_count` / `children` / `items`; each leaf message item carries `key` / `value` (effective value) / `base_value` (default translation) / `placeholders` / `is_list` / `modified`.
+
+```jsonc
+{
+  "language": "zh",
+  "tree": [
+    {
+      "name": "core", "path": "core", "label": "Core texts",
+      "count": 123, "modified_count": 0,
+      "children": [
+        { "name": "events", "path": "core.events", "label": "Event broadcasts", "count": 26,
+          "items": [{ "key": "core.events.player_join", "value": "玩家 {player} 加入了游戏。", "...": "..." }] }
+      ],
+      "items": []
+    }
+  ],
+  "total_count": 123,
+  "modified_count": 0
+}
+```
+
+System keys (system commands, built-in extension/plugin names, `api.*` UI text) are protected and not returned.
+
+### Save Message Overrides
+
+```
+PATCH /api/config/messages
+Content-Type: application/json
+
+{
+  "language": "zh",
+  "overrides": { "core.events.player_join": "玩家 {player} 上线啦！" }
+}
+```
+
+`overrides` is a `key → new value` map; protected keys and entries equal to the default translation are pruned, then written to `Config/Messages.{zh,en}.toml` (only changed keys are kept) and hot-applied immediately.
+
+### Read Raw Sources
+
+```
+GET  /api/config/raw                # Config.toml source
+GET  /api/config/env                # .env source (source mode)
+```
+
 ## Status API
 
 ```
@@ -210,8 +260,12 @@ When auto-selecting: the latest release is used if compatible; if the latest is 
 ## Log API
 
 ```
-GET /api/logs?level=INFO&limit=100  # Fetch logs
+GET /api/logs                 # List log files
+GET /api/logs/{name}?lines=N  # Fetch the last N lines (default 2000, max 10000)
 ```
+
+To avoid loading an entire file into memory and blocking the event loop, the content endpoint returns
+only the tail by default; use `lines` to control how many trailing lines are returned.
 
 ## Task APIs
 
@@ -231,7 +285,8 @@ POST /api/tasks/dependency-sync     # Trigger dependency sync manually
 
 Task snapshot fields: `id`, `kind`, `title_params`, `status` (`pending` / `running` / `succeeded` / `failed` / `cancelled`),
 `message_key` + `message_params` (stage description, translated by the frontend into the UI language), `progress`, `error`,
-`result`, `created_at` / `started_at` / `finished_at`, `retryable`, `log_count` (the detail endpoint additionally returns `logs`).
+`result`, `created_at` / `started_at` / `finished_at`, `retryable`, `cancel_requested` (cancellation requested but not yet
+finalized), `log_count` (the detail endpoint additionally returns `logs`).
 
 Task status changes are pushed in real time through the WebSocket `task` event.
 
@@ -243,4 +298,7 @@ WS /api/ws
 
 Pushes runtime status, log increments, server events, etc. in real time for the frontend dashboard to update live.
 
-*For the complete API definitions, refer directly to the route files under the backend source `Scripts/Api/` directory.*
+Authentication only accepts same-origin HttpOnly cookies (automatically sent by browser WebSockets); **tokens in the URL
+query are not accepted** (URLs leak into browser history, proxies and access logs).
+
+*For the complete API definitions, refer directly to the route files under the backend source `Core/Web/` directory.*

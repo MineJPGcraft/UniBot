@@ -9,7 +9,7 @@
 import asyncio
 from unittest.mock import AsyncMock, patch
 
-from Scripts.Platforms.Connectors.QQOfficial import (
+from Core.Platforms.Connectors.QQOfficial import (
     BindStatus,
     BindTask,
     PollResult,
@@ -113,11 +113,11 @@ def test_qr_login_generator_yields_pending_then_completed():
 
         with (
             patch(
-                'Scripts.Platforms.Connectors.QQOfficial.QQBotConnector',
+                'Core.Platforms.Connectors.QQOfficial.QQBotConnector',
                 return_value=connector,
             ),
             patch(
-                'Scripts.Platforms.Connectors.QQOfficial.QQBotConnector.decrypt_secret',
+                'Core.Platforms.Connectors.QQOfficial.QQBotConnector.decrypt_secret',
                 return_value='secret-1',
             ),
         ):
@@ -148,7 +148,7 @@ def test_qr_login_generator_cancel_yields_cancelled():
         connector.__aenter__.return_value = connector
 
         with patch(
-            'Scripts.Platforms.Connectors.QQOfficial.QQBotConnector',
+            'Core.Platforms.Connectors.QQOfficial.QQBotConnector',
             return_value=connector,
         ):
             states = []
@@ -158,6 +158,24 @@ def test_qr_login_generator_cancel_yields_cancelled():
         assert len(states) == 1
         assert states[0].state == 'cancelled'
         assert states[0].error == '用户取消'
+
+    asyncio.run(run())
+
+
+def test_qr_login_generator_timeout_yields_failed():
+    """整体超时后，qr_login 生成器应产出 failed 状态。"""
+
+    async def run():
+        connector = AsyncMock()
+        connector.__aenter__.return_value = connector
+        connector.create_bind_task.return_value = BindTask(task_id='task-1', key_base64='a2V5')
+
+        with patch('Core.Platforms.Connectors.QQOfficial.QQBotConnector', return_value=connector):
+            states = [state async for state in qr_login(source='test', env='production', total_timeout=0)]
+
+        assert states[-1].state == 'failed'
+        assert states[-1].error == '登录超时'
+        connector.poll_bind_result.assert_not_awaited()
 
     asyncio.run(run())
 
@@ -196,7 +214,7 @@ def test_save_credentials_to_env_appends_new_bot():
             self.updated.append(new)
 
     fake = FakeConfigManager()
-    with patch('Scripts.Platforms.Connectors.QQOfficial.config_manager', fake):
+    with patch('Core.Platforms.Connectors.QQOfficial.config_manager', fake):
         _save_credentials_to_env('app-1', 'secret-1')
 
     bots = fake.environment['QQ_BOTS']
@@ -224,7 +242,7 @@ def test_save_credentials_to_env_updates_existing_bot():
             self.updated.append(new)
 
     fake = FakeConfigManager()
-    with patch('Scripts.Platforms.Connectors.QQOfficial.config_manager', fake):
+    with patch('Core.Platforms.Connectors.QQOfficial.config_manager', fake):
         _save_credentials_to_env('app-1', 'secret-new')
 
     bots = fake.environment['QQ_BOTS']
@@ -249,7 +267,7 @@ def test_save_credentials_to_env_skips_empty():
             self.updated.append(new)
 
     fake = FakeConfigManager()
-    with patch('Scripts.Platforms.Connectors.QQOfficial.config_manager', fake):
+    with patch('Core.Platforms.Connectors.QQOfficial.config_manager', fake):
         _save_credentials_to_env('', '')
         _save_credentials_to_env('app-1', '')
 

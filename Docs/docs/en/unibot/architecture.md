@@ -27,23 +27,26 @@ UniBot
 │   │   ├── Send.py               # Message sending
 │   │   └── Server.py             # Server status
 │   └── Events.py                 # MC event processing hub
-├── Scripts/
+├── Core/
 │   ├── Managers/
-│   │   ├── Data.py               # Data persistence
-│   │   ├── Server.py             # Server connection management
-│   │   ├── WebUi.py              # Web UI static resource management
-│   │   ├── Plugin.py             # Plugin management
+│   │   ├── Config.py             # Config read/write
+│   │   ├── Statistics.py         # Statistics
+│   │   ├── Plugin.py             # Plugin management and PluginRegistry
+│   │   ├── TaskCenter.py         # Background task center engine
 │   │   └── Version.py            # Version management
-│   ├── Extensions/               # Extension system framework
-│   │   ├── Base.py               # Extension base class and metadata
-│   │   ├── Command.py            # Command class system and CommandManager
-│   │   ├── Service.py            # Service base class and ServiceRegistry
-│   │   ├── Renderer.py           # Rendering engine, template, and resource orchestration
-│   │   ├── Loader.py             # Extension discovery, ordering, and loading
-│   │   └── Manager.py            # ExtensionManager singleton
-│   ├── Api/                      # REST API routes
+│   ├── Extension/                # Extension framework (root = definition layer; Runtime/ and Market/ are subpackages)
+│   │   ├── (Errors / Manifest / Storage / TemplateConfig / Extension / Command / Service / Renderer)
+│   │   ├── Runtime/              # Runtime engine: Manager (top-level composer) / Loader / Dependencies at root
+│   │   │   ├── Registries/       # Pure registries for the five extension types (extension/service/command/renderer/template/resources) + Bundle
+│   │   │   └── Managers/         # Per-type managers (Command / Service / Renderer)
+│   │   └── Market/               # Extension market: Models (data shapes) / Manager (cache, extraction, install/uninstall transactions)
+│   ├── I18n/                     # Unified I18n subsystem (Engine + Loader)
+│   │   ├── Engine/               # Pure engine (Foundation, zero-dependency, no disk I/O)
+│   │   └── Loader.py             # Locale disk loading (Infrastructure)
+│   ├── Locales/                  # Language packs (System read-only / Messages editable)
+│   ├── Web/                      # WebUI REST API routes
 │   │   ├── Auth.py               # Login authentication (JWT / Cookie)
-│   │   ├── Config.py             # Config management
+│   │   ├── Config/               # Config management
 │   │   ├── Players.py            # Player management
 │   │   ├── Servers.py            # Server management
 │   │   ├── Plugins.py            # Plugin management
@@ -53,7 +56,9 @@ UniBot
 │   │   ├── Users.py              # User management
 │   │   ├── WebSocket.py          # WebSocket push
 │   │   └── Schemas.py            # Data models and validation
+│   ├── Builtin/                  # Built-in commands / services / plugins / locales
 │   ├── Config.py                 # Config model definitions
+│   ├── RuntimeState.py           # Runtime shared state singleton
 │   ├── Network.py                # Network request utilities
 │   └── Utils.py                  # Utility functions
 ├── Extensions/                   # Extension packages (local / marketplace)
@@ -108,13 +113,13 @@ The bot is based on NoneBot2's event-driven model. `Plugins/Events.py` acts as t
 
 ### Manager Singletons
 
-All managers use the **singleton pattern**, instantiated at the bottom of their files and exported uniformly through `Scripts/Managers/__init__.py`:
+All managers use the **singleton pattern**, instantiated at the bottom of their files and exported uniformly through `Core/Managers/__init__.py`:
 
 - `data_manager`: data persistence (players, servers, user data)
 - `server_manager`: server connection management
 - `plugin_manager`: plugin management
 - `version_manager`: version management
-- `webui_manager`: WebUI resource management
+- `webui_manager`: WebUI route mounting and frontend static file hosting
 - `config_manager`: configuration management
 - `task_center`: background Task Center (unified registry and progress push for dependency sync, market installs, hot reloads, etc.)
 
@@ -148,7 +153,7 @@ Core components:
 - **Loader**: scans the `Extensions/` directory, parses manifests, builds the dependency graph and topologically sorts it, then imports and binds extension instances.
 - **ExtensionManager**: the extension registry and state management (`enabled` / `disabled` / `blocked` / `failed`).
 - **CommandManager**: collects command definitions uniformly, validates them, and builds Alconna matchers.
-- **ServiceRegistry**: service registration and retrieval.
+- **ServiceRegistry**: the global service registry (with owning-extension tracking) for service registration and retrieval.
 - **RendererManager**: the unified orchestration entry for rendering engines, templates, and resources.
 
 ### Image Rendering

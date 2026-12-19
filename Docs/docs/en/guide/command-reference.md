@@ -29,7 +29,7 @@ UniBot's commands are parsed with [Alconna](https://github.com/ArcletProject/Alc
 
 ### `/list` — Online Players
 
-Query the online player lists of all connected servers, with support for specifying a server via a parameter.
+Query the online player lists of all connected servers, with support for specifying a server via a parameter. The player list is retrieved via QueQiao `get_player_list` by default.
 
 ```
 /list                # Query all servers
@@ -122,7 +122,7 @@ The bot management entry, integrating about info, version check, update, restart
 | `check` | Actively check whether a new version is available | All users |
 | `update` | Download the latest code and auto-restart (from the GitHub Release) | <Badge type="danger" text="Admin" /> |
 | `restart` | Restart the bot through the watchdog | <Badge type="danger" text="Admin" /> |
-| `superusers add/remove` | Add / remove superusers, written back to `.env` | <Badge type="danger" text="Admin" /> |
+| `superusers add/remove` | Add / remove superusers, written back to `bot_superusers` in `Config.toml` | <Badge type="danger" text="Admin" /> |
 :::
 
 Common examples:
@@ -135,9 +135,9 @@ Common examples:
 ```
 
 - `superusers` supports `@user` or a bare user ID.
-- `update` downloads the latest code package (`UniBot.zip`) from the GitHub Release and replaces the core code, syncing only `Scripts/` and the entry files while keeping user configuration intact; when not started by Watchdog, it reports that automatic updates are unavailable.
+- `update` downloads the latest code package (`UniBot.zip`) from the GitHub Release and replaces the core code, syncing only `Core/` and the entry files while keeping user configuration intact; when not started by Watchdog, it reports that automatic updates are unavailable.
 - `restart` / `update` require the bot to be started by the Watchdog daemon (`Watchdog.py`); otherwise, it reports that it cannot be executed automatically.
-- `superusers` changes take effect immediately, but framework-level permissions fully take effect only after a restart (consistent with the old `/config` behavior).
+- `superusers` changes are written to `bot_superusers` in `Config.toml` and take effect immediately; entries in `SUPERUSERS` from `.env` must be edited there and require a restart, as do framework-level permissions.
 
 ## Platform Prefixes
 

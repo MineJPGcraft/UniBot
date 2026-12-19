@@ -1,7 +1,8 @@
 # UniBot 自定义配置
 # NoneBot 框架配置（PORT、HOST、SUPERUSERS、COMMAND_SEP、COMMAND_START、LOG_LEVEL）
 # 及适配器配置（ONEBOT_ACCESS_TOKEN、MINECRAFT_WS_URLS、MINECRAFT_ACCESS_TOKEN）仍在 .env 中配置。
-# 本文件使用 TOML 格式，嵌套表会自动展平为 Config 字段（如 [webui] 下的 enabled → webui_enabled）。
+# 本文件使用 TOML 格式，嵌套表会自动展平为 Config 字段（如 [image] 下的 mode → image_mode）。
+# 管理面板（WebUI）为内置功能，随机器人常驻开启，无需在此开关。
 
 # 机器人消息语言：zh / en，决定加载 Config/Messages.zh.toml 或 Messages.en.toml。
 # 仅影响机器人发送的消息；WebUI 管理面板的界面语言在面板内独立切换。
@@ -9,6 +10,11 @@ language = "zh"
 
 # 是否将所有的管理员视为超级用户。
 admin_superusers = true
+
+# 超级用户（拥有管理权限的用户标识，如 QQ 号），与 .env 中的 SUPERUSERS 合并生效。
+# 本列表由 /bot superusers 指令与令牌授权自动维护；框架层能力（NoneBot 内置 SUPERUSER
+# 权限）只识别 .env 的 SUPERUSERS，需在该文件中配置并重启。
+bot_superusers = []
 
 # 假人前缀，即使用 list 指令时的分类依据，以及进服广播的判定依据。
 # 若你服务器没有假人或者你不想对玩家进行分类，留空即可。
@@ -57,7 +63,8 @@ sync_message_between_servers = false
 sync_sensitive_words = ["敏感词", "你妈", "色图"]
 
 # 获取玩家列表的兼容模式。
-# 开启后通过监听玩家进入和离开来更新玩家列表，但可能并不准确。
+# 默认通过鹊桥 get_player_list 接口获取；开启后改为监听玩家进入和离开更新列表，
+# 适用于不支持该接口的旧版服务端，但可能并不准确。
 list_compatible_mode = false
 
 # 白名单的指令，默认为 whitelist 指令。
@@ -74,11 +81,6 @@ sync_color_message = "gray"
 # 绑定 QQ 号的最大数量，设置 0 表示不限制。
 qq_bound_max_number = 1
 
-[webui]
-# 是否启用 WebUI 管理面板。
-# 启用后将在机器人端口上挂载 Web API 与 WebSocket，配合 WebUi 前端使用。
-enabled = true
-
 [telemetry]
 # 是否启用匿名运行数据上报（Telemetry）。
 # 启用后定期向官方服务器发送聚合统计（不含消息内容或用户身份）。
@@ -89,7 +91,8 @@ enabled = true
 # 是否启用图片模式。
 # 启用后机器人将会把所发送的消息渲染为图片，但需额外配置，且响应速度会变慢。
 mode = false
-# 渲染引擎
+# 渲染引擎（大小写不敏感）。
+# 留空时按模板声明的渲染引擎自动选择；模板声明优先，未声明则不限。
 renderer = ""
 # 当前模板包：template 扩展的 id。
 # "Default" = 内置默认模板扩展提供的模板，可被其他模板扩展替换（热生效）。

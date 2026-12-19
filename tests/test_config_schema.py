@@ -5,7 +5,7 @@ Config.toml / .env / 扩展配置三类表单。本测试锁定该契约，避�
 字段列表（`fields` / `type: 'list'` 等旧形态）。
 """
 
-from Scripts.Api.Config.Schema import (
+from Core.Web.Routers.Config.Schema import (
     build_config_groups,
     build_config_schema,
     build_env_groups,
@@ -45,7 +45,7 @@ class TestConfigSchema:
     def test_nested_keys_are_flat_property_names(self):
         """Config.toml 的嵌套配置以点号平铺为字段名。"""
         properties = _property_keys(build_config_schema())
-        assert {'image.mode', 'webui.enabled'} <= properties
+        assert 'image.mode' in properties
 
     def test_every_field_has_title(self):
         for key, field in build_config_schema()['properties'].items():

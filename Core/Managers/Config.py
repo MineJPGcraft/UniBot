@@ -1,0 +1,188 @@
+from contextlib import suppress
+from json import JSONDecodeError, dumps, loads
+
+import tomlkit
+
+from Core.Constants import CONFIG_TOML_PATH, ENV_PATH, PYPROJECT_PATH
+from Core.Files import atomic_write
+from Core.Logging import logger
+
+
+class ConfigManager:
+    # pyproject.toml 数据
+    version: str = ''
+    nonebot_config: dict = {}
+    pyproject_data: dict = {}
+
+    def __init__(self) -> None:
+        self.env_path = ENV_PATH
+        self.pyproject_path = PYPROJECT_PATH
+        self.config_path = CONFIG_TOML_PATH
+        self.mapping: list = []
+        self.environment: dict = {}
+
+    @staticmethod
+    def _parse_value(raw: str) -> object:
+        """解析 .env 值：JSON 优先，其次引号包裹的多行文本。"""
+        with suppress(JSONDecodeError):
+            return loads(raw)
+        for quote in ('"', "'"):
+            if not (raw.startswith(quote) and raw.endswith(quote) and len(raw) >= 2):
+                continue
+                # 引号包裹的 JSON（如 "{"A":"B"}" → 去外层引号解析为 dict）
+            with suppress(JSONDecodeError):
+                return loads(raw[1:-1])
+            # 引号多行文本：去掉首尾引号，把内部真实换行转义成 \n 后重新包上引号，
+            # 交给 JSON 解析（自动还原转义），避免保留外层引号
+            with suppress(JSONDecodeError):
+                return loads(raw.replace('\n', '\\n'))
+        return raw
+
+    def init(self):
+        """加载 .env 和 pyproject.toml 配置。"""
+        self.load_env()
+        self.load_pyproject()
+
+    def load_env(self):
+        """加载 .env 配置文件（可重复调用，会重置内存缓存）。"""
+        if not self.env_path.exists():
+            logger.error('.env file not found! Please check your deployment directory.')
+            raise SystemExit(1)
+        self.mapping = []
+        self.environment = {}
+        last_key: str | None = None
+        for line in self.env_path.read_text('Utf-8').splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                self.mapping.append(line)
+                continue
+            if '=' in line:
+                key, value = line.split('=', 1)
+                last_key = key.strip()
+                self.environment[last_key] = value.strip()
+                self.mapping.append(last_key)
+                continue
+            if last_key is not None:
+                # 变量值跨行：续行追加到上一个值（保留换行符）
+                self.environment[last_key] += '\n' + line
+                continue
+            logger.warning(f'Ignoring unparsable line in .env: {line!r}')
+        # 先合并原始值，再统一解析，保证引号多行值完整
+        self.environment = {key: self._parse_value(raw) for key, raw in self.environment.items()}
+        logger.success('.env configuration loaded.')
+
+    def load_pyproject(self):
+        """加载 pyproject.toml 配置（版本号、NoneBot 适配器/插件等）。"""
+        if not self.pyproject_path.exists():
+            logger.error('pyproject.toml not found! Please check your deployment directory.')
+            raise SystemExit(1)
+        self.pyproject_data = tomlkit.parse(self.pyproject_path.read_text('Utf-8'))
+        self.update_pyproject_cache()
+        logger.success('pyproject.toml loaded.')
+
+    def update_pyproject_cache(self):
+        """更新 pyproject.toml 派生配置缓存。"""
+        self.version = self.pyproject_data.get('project', {}).get('version', '')
+        tools = self.pyproject_data.get('tool', {})
+        self.nonebot_config = tools.get('nonebot', {})
+
+    # ===== .env 操作 =====
+
+    def read_env(self) -> dict:
+        """获取 .env 配置字典。"""
+        return self.environment
+
+    def update_env(self, new: dict):
+        """更新 .env 配置并写回文件。"""
+        logger.info(f'Updating .env configuration: {new}')
+        for key, value in new.items():
+            self.environment[key] = value
+            if key not in self.mapping:
+                self.mapping.append(key)
+        self.write_env()
+
+    def write_env(self):
+        """将 .env 配置写回文件。"""
+        lines = []
+        for line in self.mapping:
+            if line.startswith('#') or not line:
+                lines.append(line)
+                continue
+            lines.append(f'{line}={dumps(self.environment[line], ensure_ascii=False)}')
+        atomic_write(self.env_path, '\n'.join(lines))
+        logger.success('.env saved. Restart the bot manually for changes to take effect.')
+
+    def write_env_raw(self, content: str):
+        """以原始文本内容写回 .env 文件，并同步内存缓存。"""
+        atomic_write(self.env_path, content)
+        self.load_env()
+        logger.success('.env saved. Restart the bot manually for changes to take effect.')
+
+    # ===== pyproject.toml 操作 =====
+
+    def read_pyproject(self) -> dict:
+        """读取内存中的 pyproject.toml 完整内容。"""
+        return self.pyproject_data
+
+    def write_pyproject(self, data: dict):
+        """更新缓存并写回 pyproject.toml（保留注释和格式）。"""
+        atomic_write(self.pyproject_path, tomlkit.dumps(data))
+        self.pyproject_data = data
+        self.update_pyproject_cache()
+
+    def add_adapter(self, name: str, module_name: str) -> bool:
+        """添加适配器，返回是否成功（False 表示已存在）。"""
+        data = self.read_pyproject()
+        adapters = data.setdefault('tool', {}).setdefault('nonebot', {}).setdefault('adapters', [])
+        if any(adapter['module_name'] == module_name for adapter in adapters):
+            return False
+        adapters.append({'name': name, 'module_name': module_name})
+        self.write_pyproject(data)
+        return True
+
+    def remove_adapter(self, module_name: str):
+        """移除适配器（从 pyproject.toml 中删除）。"""
+        data = self.read_pyproject()
+        adapters = data.get('tool', {}).get('nonebot', {}).get('adapters', [])
+        data['tool']['nonebot']['adapters'] = [adapter for adapter in adapters if adapter['module_name'] != module_name]
+        self.write_pyproject(data)
+
+    @staticmethod
+    def _package_base(dependency: str) -> str:
+        """从依赖字符串中提取包名（去除 extras 与版本约束）。"""
+        for separator in ('[', '>', '<', '~', '!', '='):
+            if separator in dependency:
+                dependency = dependency.split(separator, 1)[0]
+        return dependency.strip()
+
+    def get_dependencies(self) -> list[str]:
+        """获取 pyproject.toml 中登记的依赖列表（只读；写入一律经 uv 命令）。"""
+        dependencies = self.read_pyproject().get('project', {}).get('dependencies', [])
+        return list(dependencies)
+
+    def get_dependency_packages(self) -> set[str]:
+        """获取已登记依赖的包名集合（去除 extras 与版本约束）。"""
+        return {self._package_base(dependency) for dependency in self.get_dependencies()}
+
+    # ===== Config.toml 操作 =====
+
+    def read_config_raw(self) -> str:
+        """读取 Config.toml 原始文本内容。"""
+        return self.config_path.read_text('Utf-8')
+
+    def update_config(self, data: dict) -> None:
+        """更新 Config.toml 指定键并写回（保留注释与格式）。"""
+        try:
+            toml_document = tomlkit.parse(self.config_path.read_text('Utf-8'))
+        except FileNotFoundError:
+            toml_document = tomlkit.document()
+        for key, value in data.items():
+            if isinstance(value, dict) and key in toml_document and isinstance(toml_document[key], dict):
+                for sub_key, sub_value in value.items():
+                    toml_document[key][sub_key] = sub_value
+                continue
+            toml_document[key] = value
+        atomic_write(self.config_path, tomlkit.dumps(toml_document))
+
+
+config_manager = ConfigManager()

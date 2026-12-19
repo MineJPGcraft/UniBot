@@ -90,6 +90,56 @@ Content-Type: application/json
 
 修改后需重启机器人才生效（由 Watchdog 处理）。
 
+### 读取消息文本
+
+```
+GET /api/config/messages?language=zh
+```
+
+按翻译键的**命名空间**返回嵌套树。每个命名空间节点含 `name` / `path` / `label` / `count`（子树消息数）/ `modified_count` / `children` / `items`；叶子消息项含 `key` / `value`（生效值）/ `base_value`（默认译文）/ `placeholders` / `is_list` / `modified`。
+
+```jsonc
+{
+  "language": "zh",
+  "tree": [
+    {
+      "name": "core", "path": "core", "label": "核心文案",
+      "count": 123, "modified_count": 0,
+      "children": [
+        { "name": "events", "path": "core.events", "label": "事件播报", "count": 26,
+          "items": [{ "key": "core.events.player_join", "value": "玩家 {player} 加入了游戏。", "...": "..." }] }
+      ],
+      "items": []
+    }
+  ],
+  "total_count": 123,
+  "modified_count": 0
+}
+```
+
+系统键（系统指令、内置扩展/插件名称、`api.*` 界面文案）受保护，不下发。
+
+### 保存消息覆盖
+
+```
+PATCH /api/config/messages
+Content-Type: application/json
+
+{
+  "language": "zh",
+  "overrides": { "core.events.player_join": "玩家 {player} 上线啦！" }
+}
+```
+
+`overrides` 为「点路径 → 新值」映射；受保护键与等于默认译文的项会被剔除，写入 `Config/Messages.{zh,en}.toml`（仅保留用户改过的键）并立即热生效。
+
+### 读取原始源码 / .env
+
+```
+GET  /api/config/raw                # Config.toml 源码
+GET  /api/config/env                # .env 源码（源码模式）
+```
+
 ## 状态接口
 
 ```
@@ -231,8 +281,12 @@ GET  /api/extensions/market/{id}/releases
 ## 日志接口
 
 ```
-GET /api/logs?level=INFO&limit=100  # 获取日志
+GET /api/logs                 # 日志文件列表
+GET /api/logs/{name}?lines=N  # 获取指定日志末尾 N 行（默认 2000，上限 10000）
 ```
+
+为避免整文件读入内存、阻塞事件循环，日志内容接口默认只返回末尾若干行；大文件请配合
+`lines` 参数取尾部。
 
 ## 任务接口
 
@@ -252,7 +306,8 @@ POST /api/tasks/dependency-sync     # 手动触发依赖同步
 
 任务快照字段：`id`、`kind`、`title_params`、`status`（`pending` / `running` / `succeeded` / `failed` / `cancelled`）、
 `message_key` + `message_params`（阶段说明，由前端按界面语言翻译）、`progress`、`error`、`result`、
-`created_at` / `started_at` / `finished_at`、`retryable`、`log_count`（详情接口额外返回 `logs`）。
+`created_at` / `started_at` / `finished_at`、`retryable`、`cancel_requested`（已请求取消但尚未落定终态）、
+`log_count`（详情接口额外返回 `logs`）。
 
 任务状态变更会通过 WebSocket 的 `task` 事件实时推送。
 
@@ -264,4 +319,7 @@ WS /api/ws
 
 实时推送运行状态、日志增量、服务器事件等，供前端仪表盘实时更新。
 
-*如需完整的接口定义，可直接查阅后端源码 `Scripts/Api/` 目录下的各路由文件。*
+认证仅接受同源 HttpOnly cookie（浏览器 WebSocket 自动携带）；**不接受 URL query 中的 token**
+（URL 会泄露到浏览器历史、代理与访问日志）。
+
+*如需完整的接口定义，可直接查阅后端源码 `Core/Web/` 目录下的各路由文件。*

@@ -5,7 +5,7 @@ from typing import override
 
 import pytest
 
-from Scripts.Extensions import (
+from Core.Extension import (
     Command,
     CommandError,
     CommandFieldError,
@@ -72,10 +72,17 @@ class TestCommandDiscovery:
         today = command.find_subcommand('today')
         assert today is not None
         assert today.parent is command
+        # parent 只属于子命令：主命令不持有该属性
+        assert not hasattr(command, 'parent')
+
+    def test_subcommand_requires_parent(self):
+        with pytest.raises(TypeError):
+            SubCommand()  # pyright: ignore[reportCallIssue]
 
     def test_subcommand_arguments_isolated_from_parent(self):
         command = WeatherCommand()
         today = command.find_subcommand('today')
+        assert today is not None
         assert len(command.arguments) == 1
         assert len(today.arguments) == 1
         assert command.find_argument('city') is not None

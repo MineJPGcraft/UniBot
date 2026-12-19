@@ -17,7 +17,9 @@ UniBot 采用 **双配置文件** 体系，分别管理框架层与业务层配�
 | `Config.toml` | 项目根目录 | 机器人自定义配置（指令、消息、图片等） | TOML |
 | `Config/Extensions.toml` | `Config/` 目录 | 扩展启停开关（每扩展一个键） | TOML |
 | `Config/Extensions/<id>.toml` | `Config/Extensions/` 目录 | 各扩展的独立配置（每扩展一个文件） | TOML |
-| `Config/Messages.zh.toml` / `Config/Messages.en.toml` | `Config/` 目录 | 机器人消息双语包（按 `language` 加载） | TOML |
+| `Config/Messages.{zh,en}.toml` | `Config/` 目录 | 用户对消息文案的覆盖（仅保存改过的键），保存即热生效 | TOML |
+| `Core/Locales/System.{zh,en}.toml` | `Core/Locales/` 目录 | 系统内置文案（系统指令 + 扩展/插件名称 + `api.*` 界面文案），只读、不可覆盖 | TOML |
+| `Core/Locales/Messages.{zh,en}.toml` | `Core/Locales/` 目录 | 消息文案的默认译文（系统自带） | TOML |
 :::
 
 ==日常使用中，绝大多数配置都能在 WebUI 里可视化完成，无需手动编辑这些文件。== 本页面向需要深入调整或手动部署的场景。
@@ -50,6 +52,11 @@ UniBot 采用 **双配置文件** 体系，分别管理框架层与业务层配�
   ```
 :::
 
+::: tip 超级用户分两处
+`.env` 的 `SUPERUSERS` 供 NoneBot 框架识别（框架层权限）；`Config.toml` 的
+`bot_superusers` 由机器人自行维护（`/bot superusers` 指令与令牌授权写入），两者合并生效。
+:::
+
 ### Minecraft 服务器配置
 
 ```ini
@@ -77,7 +84,9 @@ ONEBOT_WS_URLS=["ws://127.0.0.1:6700"]
 
 ## `Config.toml` — 机器人配置
 
-`Config.toml` 是机器人业务层的主要配置，采用 TOML 格式。嵌套表会自动展平成配置字段（例如 `[webui]` 下的 `enabled` → `webui_enabled`）。
+`Config.toml` 是机器人业务层的主要配置，采用 TOML 格式。嵌套表会自动展平成配置字段（例如 `[image]` 下的 `mode` → `image_mode`）。
+
+管理面板（WebUI）为**内置功能**，随机器人常驻开启，无需在 `Config.toml` 中开关。
 
 ### 基础配置
 
@@ -91,6 +100,10 @@ ONEBOT_WS_URLS=["ws://127.0.0.1:6700"]
 
   # 是否将所有的管理员视为超级用户
   admin_superusers = true
+
+  # 超级用户（拥有管理权限的用户标识，如 QQ 号），与 .env 的 SUPERUSERS 合并生效
+  # 该列表由 /bot superusers 指令与令牌授权自动维护
+  bot_superusers = []
 
   # 假人前缀，list 指令的分类依据，以及进服广播的判定依据
   # 无假人或不想分类时留空
@@ -110,7 +123,7 @@ ONEBOT_WS_URLS=["ws://127.0.0.1:6700"]
 :::
 
 ::: note 更快的授权方式
-`command_groups` / `message_groups` / `SUPERUSERS` 也可以通过 WebUI「快速开始」引导的**令牌授权**自动完成：在任意平台群聊中发送认证令牌即可。详见 [功能特性](/guide/features.html)。
+`command_groups` / `message_groups` / `bot_superusers` 也可以通过 WebUI「快速开始」引导的**令牌授权**自动完成：在任意平台群聊中发送认证令牌即可。详见 [功能特性](/guide/features.html)。
 :::
 
 ### 消息同步
@@ -157,17 +170,15 @@ ONEBOT_WS_URLS=["ws://127.0.0.1:6700"]
 # 白名单指令名称
 whitelist_command = "whitelist"
 
-# 获取玩家列表的兼容模式（监听玩家进出更新，可能不准确）
+# 获取玩家列表的兼容模式（默认用鹊桥 get_player_list 接口；开启后监听玩家进出更新，
+# 适用于不支持该接口的旧版服务端，可能不准确）
 list_compatible_mode = false
 ```
 
-### WebUI 管理面板
+### 管理面板（WebUI）
 
-```toml
-[webui]
-# 是否启用 WebUI（需额外安装 webui 依赖）
-enabled = true
-```
+WebUI 为内置功能，默认随机器人启动，访问 `http://<你的IP>:<PORT>/webui` 即可，无需任何配置项。
+前端源码位于仓库 `WebUi/`；发布包把产物直放 `WebUi/`（`index.html` + `assets/`），自行部署源码时需在 `WebUi/` 下执行 `bun install && bun run build`，产物输出到 `WebUi/dist/`。
 
 ### 匿名数据上报（Telemetry）
 
@@ -209,54 +220,58 @@ enabled = true
 
 ---
 
-## `Config/Messages.zh.toml` / `Config/Messages.en.toml` — 消息文本
+## 语言包与用户覆盖
 
-机器人的所有对外提示/播报文本均集中于消息包文件，支持 `{占位符}` 格式化；在 WebUI 保存后立即热生效。
+机器人的所有文本由统一 I18n 引擎承载，支持 `{占位符}` 格式化。**语言包默认值与用户覆盖相互分离**：语言包统一放在 `Core/Locales/` 下（置于 `Core/` 内以防止用户直接误改），用户改动则单独存放在 `Config/` 下。
 
-- `language = "zh"` 时加载 `Messages.zh.toml`（旧版单文件 `Messages.toml` 会自动作为中文包兼容回退）
-- `language = "en"` 时加载 `Messages.en.toml`
-- 两份语言包含完全相同的键，可分别自定义；切换语言通过 `Config.toml` 的 `language` 字段
+### 语言包默认值（系统自带）
 
-```toml
-[events]
-player_join = "玩家 {player} 加入了游戏。"        # en 包: "Player {player} joined the game."
+- **系统层 `Core/Locales/System.{zh,en}.toml`**（系统自带，**只读**且**不可覆盖**）：包含**系统指令**（`/bot`）、**所有扩展/插件的名称、描述**，以及 **WebUI 后端 `api.*` 界面文案**。
+- **消息层 `Core/Locales/Messages.{zh,en}.toml`**（系统自带，作为默认译文）：除系统键以外的全部消息（事件播报、其余指令等）。
+- 扩展语言包位于 `Extensions/<id>/Locales/{zh,en}.toml`，命名空间 `ext.<id>.*`。
 
-[commands.send]
-sent = "已向服务器发送消息：{content}。"
+### 用户覆盖（`Config/Messages.{zh,en}.toml`）
 
-[commands.luck]
-result = "你今天的人品为 {point}，{tips}"
+用户在 WebUI「消息文本」编辑器中的改动**不再直接改写语言包**，而是独立写入覆盖层文件：
+
+```
+Config/Messages.zh.toml     # 用户对中文消息的覆盖
+Config/Messages.en.toml     # 用户对英文消息的覆盖
 ```
 
-*注意：请勿删除已有键。* 缺失必填项将导致机器人启动失败。
+- 覆盖文件**只保存用户改动过的键**，未改动的键不会写入；改动回退到默认译文时对应键会被自动移除。
+- 生效优先级为：**用户覆盖 → 默认消息层 → 系统层 / 扩展**。系统层键（系统指令、扩展/插件名称、`api.*` 界面文案）**受保护、不可覆盖**。
+- 覆盖性按**文件来源**判定：凡由 `System.*.toml` 提供的键即视为系统键（受保护）；由 `Messages.*.toml` 或扩展语言包提供的键均可被用户覆盖。
+- 保存后**立即热生效**，无需重启。`language = "zh"` 时读取 `zh` 包与其覆盖，`language = "en"` 时读取 `en` 包与其覆盖。
 
-::: tip 隐藏区块（# Hidden Start / # Hidden End）
-消息包中 `# Hidden Start` 与 `# Hidden End` 两行注释连同其之间的内容**完全不会出现**在 WebUI「消息文本」编辑器中：
-保存时自动按原位置并回（依据区块前方的可见内容定位）、机器人照常加载。
-若区块前的定位内容被删除，该区块会在保存时以完整标记对追加到文件末尾，数据不会丢失。
-请勿在 WebUI 编辑器中手动输入这两个标记（会被忽略）。
-:::
+```toml
+# Config/Messages.zh.toml（仅含用户改过的键）
+[core.events]
+player_join = "玩家 {player} 上线啦！"
+
+[core.commands.send]
+sent = "已向服务器发送消息：{content}。"
+```
 
 ::: tip 界面语言与消息语言相互独立
 WebUI 管理面板的界面语言（中/英）在面板右上角切换、仅保存在浏览器本地；
 机器人 API 返回的动态提示会跟随浏览器语言自动切换，均与 `language` 字段无关。
+另：「消息文本」编辑器编辑的语言跟随**面板界面语言**（中文面板编辑中文覆盖、英文面板编辑英文覆盖），无需单独切换。
 :::
 
 ---
 
 ## 依赖与可选功能
 
-不同的可选功能需要额外的依赖，请在启用前同步对应的 extra：
+WebUI 管理面板的依赖（`psutil` / `PyJWT` / `bcrypt` / `cryptography` / `qrcode`）已并入主依赖组，`uv sync` 即可完成安装。
+扩展声明的 Python 依赖聚合在 `extensions` 可选组：
 
 ```bash
-# WebUI 管理面板
-uv sync --no-dev --extra webui
-
-# 扩展依赖（已启用扩展声明的 Python 依赖，聚合自各扩展清单）
-uv sync --no-dev --extra webui --extra extensions
+# 核心 + 扩展依赖
+uv sync --no-dev --extra extensions
 ```
 
-==启用某个功能前，先确认对应的 extra 已安装==，否则该功能无法正常工作。
+==扩展依赖尚未安装时，扩展可能无法正常启用==；扩展安装流程会自动触发依赖同步。
 
 图片渲染的 Python 依赖由**渲染引擎扩展自身声明**（`Extension.toml` 的 `[dependencies].python`），安装扩展后通过 `extensions` extra 统一同步，==无需单独的 image extra==。
 

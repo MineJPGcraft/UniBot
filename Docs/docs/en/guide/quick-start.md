@@ -68,7 +68,7 @@ Download the one-click installation script for your platform from the [Releases 
 | **Linux / macOS** | `Install.sh`, first run `chmod +x Install.sh`, then run `./Install.sh` |
 :::
 
-The script will automatically: detect and install UV, download and extract the matching version's package from the GitHub Release, ask whether to enable WebUI, and run `uv sync` to sync dependencies.
+The script will automatically: detect and install UV, download and extract the matching version's package from the GitHub Release, and run `uv sync` to sync dependencies. The admin panel (WebUI) is a built-in feature that is always enabled with the bot — no extra selection needed.
 
 ::: note
 After installation, the script will generate a `Start.sh` or `Start.bat` in the `UniBot` directory; you only need to run it to start the core.
@@ -91,8 +91,8 @@ A full introduction to WebUI's features (detailed page explanations, Config Cent
 git clone https://github.com/MineJPGcraft/UniBot
 cd UniBot
 
-# Install the core and WebUI dependencies
-uv sync --extra webui
+# Install dependencies (WebUI dependencies are part of the main set)
+uv sync
 
 # Start the bot
 uv run Watchdog.py
@@ -151,7 +151,7 @@ If everything is normal, the bot will return the available command list, and you
 
 ## FAQ
 
-- **Bot not responding to commands?** Check the `COMMAND_START` prefix, whether `command_groups` contains the current group, and whether `SUPERUSERS` includes your account. If you use a QQ Official Bot, also go to **QQ group → Group Settings → Group Bots** and confirm ==**Allow the bot to receive messages**== is enabled, otherwise @-mention messages will not reach the bot.
+- **Bot not responding to commands?** Check the `COMMAND_START` prefix, whether `command_groups` contains the current group, and whether `SUPERUSERS` (.env) or `bot_superusers` (Config.toml) includes your account. If you use a QQ Official Bot, also go to **QQ group → Group Settings → Group Bots** and confirm ==**Allow the bot to receive messages**== is enabled, otherwise @-mention messages will not reach the bot.
 - **Bot doesn't send messages proactively?** For QQ Official Bots, go to **QQ group → Group Settings → Group Bots** and confirm ==**Allow the bot to proactively send messages**== is enabled; broadcasts, welcome messages, and online/offline notifications cannot be delivered without it. Also check that the broadcast switches in `Config.toml` (`broadcast_server` / `broadcast_player`) are `true`.
 - **Can't connect to the server?** Confirm that the `access_token` on both ends matches, that the WebSocket address and port are reachable, and check the MCDR and bot logs.
 

@@ -72,11 +72,11 @@ description: Minecraft UniBot 快速开始教程：约 10 分钟完成部署—�
 ::: table title="一键安装脚本" copy="all"
 | 平台 | 脚本 |
 |------|------|
-| **Windows** | `Install.bat`，双击运行即可，自动完成安装 uv、下载对应版本安装包、配置 WebUI 并同步依赖 |
+| **Windows** | `Install.bat`，双击运行即可，自动完成安装 uv、下载对应版本安装包并同步依赖 |
 | **Linux / macOS** | `Install.sh`，先执行 `chmod +x Install.sh`，再运行 `./Install.sh` |
 :::
 
-脚本将自动完成：检测并安装 UV、从 GitHub Release 下载并解压对应版本的安装包、询问是否启用 WebUI、执行 `uv sync` 同步依赖。
+脚本将自动完成：检测并安装 UV、从 GitHub Release 下载并解压对应版本的安装包、执行 `uv sync` 同步依赖。管理面板（WebUI）为内置功能，随机器人常驻开启，无需额外选择。
 
 ::: note
 完成安装后，脚本会在 `UniBot` 目录下生成一个 `Start.sh` 或 `Start.bat` 仅需执行即可启动核心。
@@ -99,8 +99,8 @@ WebUI 的完整功能介绍（各页面详解、配置中心、日志查看、�
 git clone https://github.com/MineJPGcraft/UniBot
 cd UniBot
 
-# 安装核心与 WebUi 的依赖
-uv sync --extra webui
+# 安装依赖（WebUI 依赖已包含在主依赖中）
+uv sync
 
 # 启动机器人
 uv run Watchdog.py
@@ -159,9 +159,9 @@ docker compose up -d
 
 ## 常见问题
 
-- **机器人不响应指令？** 请检查 `COMMAND_START` 前缀、`command_groups` 中是否包含当前群，以及 `SUPERUSERS` 中是否包含你的账号。
+- **机器人不响应指令？** 请检查 `COMMAND_START` 前缀、`command_groups` 中是否包含当前群，以及 `SUPERUSERS`（.env）或 `bot_superusers`（Config.toml）中是否包含你的账号。
 - **连不上服务器？** 请确认两端的 `access_token` 一致、WebSocket 地址与端口可达，并查看 MCDR 与机器人的日志。
-- **`/list` 指令不准，始终显示没有玩家在线？** 若服务器内 `list` 指令被插件或权限修改导致获取玩家列表异常，请在 `Config.toml` 中开启兼容模式（`list_compatible_mode = true`），机器人将改用监听玩家进出事件来维护在线列表，但可能略有延迟且不完全准确。
+- **`/list` 指令不准，始终显示没有玩家在线？** 玩家列表默认通过鹊桥 `get_player_list` 接口获取，需要服务端  **core 0.7.1 及以上版本**。若服务端版本较低或不支持该接口，请在 `Config.toml` 中开启兼容模式（`list_compatible_mode = true`），机器人将改用监听玩家进出事件来维护在线列表，但可能略有延迟且不完全准确。
 - **机器人不会主动发消息？** 若使用官方 QQ 机器人，请进入 **QQ 群 → 群设置 → 群机器人**，确认已同时开启 ==**允许机器人主动发送消息**== 与 ==**允许机器人接收消息**==；缺少前者会导致播报、进群欢迎、上下线通知等主动推送无法发出，缺少后者会导致群内 @ 机器人的消息收不到，表现为「指令不响应」。部分平台还需检查机器人权限范围，如 Telegram 需在 BotFather 中启用 Group Privacy 关闭或授权群管理权限。此外检查 `Config.toml` 中的播报开关（`broadcast_server` / `broadcast_player`）是否为 `true`。
 - **不会写代码，怎么给机器人加功能？** 使用内置 **AiStudio（创意工坊）**：在 WebUI 扩展管理页右上角点击「创意工坊」，即可自动下载并启动，用自然语言描述需求就能自动生成、校验并安装扩展。详见 [使用 AiStudio 零代码开发扩展](/unibot/developing-extensions.html#使用-aistudio-零代码开发扩展)。
 

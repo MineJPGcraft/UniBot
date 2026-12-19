@@ -3,14 +3,18 @@
 import asyncio
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
-from Scripts.Extensions import Command, command_manager, extension_manager
-from Scripts.Extensions.Loader import ExtensionLoader
+from Core.Extension import Command, Extension, ExtensionState, extension_manager
+from Core.Extension.Runtime.Loader import ExtensionLoader
 
 # 单个内置命令的 NoneBot 优先级（Command.py 固定 priority=0）
 _MATCHER_PRIORITY = 0
+
+# 命令管理器（单例）：由 ExtensionManager 持有，测试统一经此访问
+command_manager = extension_manager.command_manager
 
 
 class _ReloadCommand(Command):
@@ -25,6 +29,63 @@ class _ReloadCommand(Command):
 
 
 class TestCleanupMatchers:
+    def test_reset_unregisters_existing_matchers(self):
+        from nonebot.internal.matcher import matchers as nonebot_matchers
+
+        command_manager.register_command(_ReloadCommand(), 'extension:Reload:greet')
+        command_manager.build()
+        matcher = command_manager._matchers[0]
+        extension_manager.reset()
+        assert matcher not in nonebot_matchers[_MATCHER_PRIORITY]
+        assert command_manager._matchers == []
+
+    def test_build_failure_cleans_partially_created_matchers(self, monkeypatch):
+        from nonebot.internal.matcher import matchers as nonebot_matchers
+
+        command_manager.register_command(_ReloadCommand(), 'extension:Reload:greet')
+        created = []
+
+        def fail_after_matcher(matcher, *args):
+            created.append(matcher)
+            raise RuntimeError('handler assignment failed')
+
+        monkeypatch.setattr(command_manager, '_route', fail_after_matcher)
+        with pytest.raises(RuntimeError, match='handler assignment failed'):
+            command_manager.build()
+        assert created
+        assert all(matcher not in nonebot_matchers[_MATCHER_PRIORITY] for matcher in created)
+        assert command_manager._matchers == []
+        assert command_manager._built is False
+        assert command_manager.get_command('extension:Reload:greet') is not None
+
+    def test_command_dispatch_checks_owner_state(self):
+        class Matcher:
+            async def finish(self, message):
+                return message
+
+        extension = Extension(id='Reload')
+        from Core.Extension import ExtensionMetadata, parse_manifest
+        from Core.Extension.Runtime.Registries import ExtensionRecord
+
+        manifest = parse_manifest("""
+            [extension]
+            id = "Reload"
+            name = "Reload"
+            version = "1.0.0"
+            types = ["command"]
+        """)
+        extension._set_metadata(ExtensionMetadata(manifest))
+        extension_manager._registries.extensions.register_record(
+            'Reload', ExtensionRecord(manifest, Path(), False, True, instance=extension)
+        )
+        command = _ReloadCommand()
+        dispatched = command_manager._route(Matcher(), command.image_handler, command.handler, command, 'Reload')
+        for state in (ExtensionState.loaded, ExtensionState.failed, ExtensionState.blocked, ExtensionState.disabled):
+            extension.state = state
+            assert asyncio.run(dispatched()) is None
+        extension.state = ExtensionState.enabled
+        assert asyncio.run(dispatched()) == 'hello v1'
+
     def test_cleanup_removes_matchers_and_resets_state(self):
         from arclet.alconna import command_manager as alconna_manager
         from nonebot.internal.matcher import matchers as nonebot_matchers
@@ -34,14 +95,14 @@ class TestCleanupMatchers:
         matcher = command_manager._matchers[0]
         assert matcher in nonebot_matchers[_MATCHER_PRIORITY]
         assert command_manager._built is True
-        assert command_manager._commands
+        assert command_manager.get_command_nodes()
 
         command_manager.cleanup_matchers()
 
         assert matcher not in nonebot_matchers[_MATCHER_PRIORITY]
         assert command_manager._built is False
         assert command_manager._matchers == []
-        assert command_manager._commands == {}
+        assert command_manager.get_command_nodes() == {}
         # arclet 的命令登记一并清除：get_command 未找到时抛 ValueError
         with pytest.raises(ValueError):
             alconna_manager.get_command('greet')
@@ -61,7 +122,7 @@ class TestCleanupMatchers:
 @pytest.fixture(autouse=True)
 def _protect_builtin_modules():
     """快照并恢复内置扩展模块身份，防止热重载后其他测试的模块引用不匹配。"""
-    snapshot = {name: sys.modules[name] for name in sys.modules if name.startswith('Scripts.Extensions.Builtin')}
+    snapshot = {name: sys.modules[name] for name in sys.modules if name.startswith('Core.Builtin')}
     yield
     for name, module in snapshot.items():
         sys.modules[name] = module
@@ -75,7 +136,9 @@ class TestPurgeModules:
         sys.modules['Extensions'] = fake_package
         sys.modules['Extensions.Greet'] = fake_module
 
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         try:
             loader.purge_modules()
         finally:
@@ -84,8 +147,8 @@ class TestPurgeModules:
 
         assert 'Extensions.Greet' not in sys.modules
         # 框架模块不受影响
-        assert 'Scripts.Extensions' in sys.modules
-        assert 'Scripts.Extensions.Loader' in sys.modules
+        assert 'Core.Extension' in sys.modules
+        assert 'Core.Extension.Runtime.Loader' in sys.modules
 
 
 class TestCheckSyntax:
@@ -94,9 +157,11 @@ class TestCheckSyntax:
         bad_dir.mkdir()
         (bad_dir / 'Broken.py').write_text('def broken(:\n', encoding='Utf-8')
         (bad_dir / 'Good.py').write_text('x = 1\n', encoding='Utf-8')
-        monkeypatch.setattr('Scripts.Extensions.Loader.EXTENSIONS_DIR', bad_dir)
+        monkeypatch.setattr('Core.Extension.Runtime.Loader.EXTENSIONS_DIR', bad_dir)
 
-        loader = ExtensionLoader(extension_manager)
+        loader = ExtensionLoader(
+            extension_manager._registries, extension_manager.renderer_manager, extension_manager.command_manager
+        )
         broken = loader.check_syntax()
 
         assert len(broken) == 1
@@ -107,7 +172,7 @@ class TestCheckSyntax:
 
 _GREET_V1 = '''\
 """v1"""
-from Scripts.Extensions import Command, Extension
+from Core.Extension import Command, Extension
 
 extension = Extension(id="Greet", name="Greet", version="1.0.0", types=("command",))
 
@@ -123,7 +188,7 @@ class GreetCommand(Command):
 
 _GREET_V2 = '''\
 """v2"""
-from Scripts.Extensions import Command, Extension
+from Core.Extension import Command, Extension
 
 extension = Extension(id="Greet", name="Greet", version="2.0.0", types=("command",))
 
@@ -150,10 +215,10 @@ def greet_extension_dir(tmp_path, monkeypatch):
     config_root.mkdir()
     data_root = tmp_path / 'Data'
     sys.path.insert(0, str(tmp_path))
-    monkeypatch.setattr('Scripts.Extensions.Loader.EXTENSIONS_DIR', extension_dir)
-    monkeypatch.setattr('Scripts.Extensions.Loader.BUILTIN_DIR', builtin_dir)
-    monkeypatch.setattr('Scripts.Extensions.Loader.CONFIG_ROOT', config_root)
-    monkeypatch.setattr('Scripts.Extensions.Loader.DATA_ROOT', data_root)
+    monkeypatch.setattr('Core.Extension.Runtime.Loader.EXTENSIONS_DIR', extension_dir)
+    monkeypatch.setattr('Core.Extension.Runtime.Loader.BUILTIN_DIR', builtin_dir)
+    monkeypatch.setattr('Core.Extension.Runtime.Loader.CONFIG_ROOT', config_root)
+    monkeypatch.setattr('Core.Extension.Runtime.Loader.DATA_ROOT', data_root)
     yield extension_dir
     # 清理用户扩展模块与已构建 matcher（内置模块由 _protect_builtin_modules 恢复）
     for name in list(sys.modules):
@@ -164,6 +229,67 @@ def greet_extension_dir(tmp_path, monkeypatch):
 
 
 class TestReloadCycle:
+    def test_reload_keeps_disabled_extension_and_its_dependents_blocked(self, greet_extension_dir, tmp_path, monkeypatch):
+        (greet_extension_dir / 'Base.py').write_text(_GREET_V1.replace('Greet', 'Base'), encoding='Utf-8')
+        dependent_dir = greet_extension_dir / 'Dependent'
+        dependent_dir.mkdir()
+        (dependent_dir / 'Extension.toml').write_text(
+            """
+[extension]
+id = "Dependent"
+name = "Dependent"
+version = "1.0.0"
+types = ["api"]
+
+[dependencies]
+extensions = ["Base"]
+""",
+            encoding='Utf-8',
+        )
+        (dependent_dir / '__init__.py').write_text(
+            """
+from Core.Extension import Extension
+
+extension = Extension(id="Dependent", name="Dependent", version="1.0.0", types=("api",))
+""",
+            encoding='Utf-8',
+        )
+        from Core.Extension.Runtime import Dependencies
+
+        config_file = tmp_path / 'Extensions.toml'
+        monkeypatch.setattr(Dependencies, 'CONFIG_EXTENSIONS_FILE', config_file)
+        config_file.write_text('[Base]\nenabled = false\n', encoding='Utf-8')
+        result = asyncio.run(extension_manager.reload())
+
+        assert result.success is True
+        assert extension_manager.records['Base'].state is ExtensionState.disabled
+        assert extension_manager.records['Dependent'].state is ExtensionState.blocked
+
+    @pytest.mark.parametrize(
+        ('source', 'stage'),
+        [
+            (_GREET_V2 + '\nraise RuntimeError("import failed")\n', 'load'),
+            (_GREET_V2.replace('name = "greet"', 'name = "INVALID"'), 'build'),
+            (_GREET_V2 + '\nasync def fail():\n    raise RuntimeError("start failed")\nextension.on_enable = fail\n', 'start'),
+        ],
+    )
+    def test_reload_failure_restores_previous_code(self, greet_extension_dir, source, stage):
+        (greet_extension_dir / 'Greet.py').write_text(_GREET_V1, encoding='Utf-8')
+        extension_manager.load()
+        command_manager.build()
+        asyncio.run(extension_manager.start())
+        (greet_extension_dir / 'Greet.py').write_text(source, encoding='Utf-8')
+
+        result = asyncio.run(extension_manager.reload())
+
+        assert result.success is False
+        assert result.failed_stage == stage
+        assert result.recovered is True
+        assert extension_manager.registry['Greet'].metadata.version == '1.0.0'
+        command = command_manager.get_command('extension:Greet:greet')
+        assert command is not None
+        assert asyncio.run(command.handler()) == 'hello v1'
+
     def test_reload_picks_up_code_changes(self, greet_extension_dir):
         from nonebot.internal.matcher import matchers as nonebot_matchers
 
@@ -173,7 +299,9 @@ class TestReloadCycle:
         command_manager.build()
         asyncio.run(extension_manager.start())
         assert extension_manager.registry['Greet'].metadata.version == '1.0.0'
-        assert command_manager.get_command('extension:Greet:greet').description == 'v1 description'
+        greet_command = command_manager.get_command('extension:Greet:greet')
+        assert greet_command is not None
+        assert greet_command.description == 'v1 description'
         old_matcher = command_manager._matchers[0]
         registry_count = len(nonebot_matchers[_MATCHER_PRIORITY])
 
@@ -184,6 +312,7 @@ class TestReloadCycle:
         # 新代码生效：版本、命令描述、处理器输出均更新
         assert extension_manager.registry['Greet'].metadata.version == '2.0.0'
         command = command_manager.get_command('extension:Greet:greet')
+        assert command is not None
         assert command.description == 'v2 description'
         assert asyncio.run(command.handler()) == 'hello v2'
         # matcher 已替换为新的类对象，且注册表数量无净增长（无泄漏）
@@ -205,12 +334,16 @@ class TestReloadCycle:
 
         # 写入语法错误的代码
         (greet_extension_dir / 'Greet.py').write_text('def broken(:\n', encoding='Utf-8')
-        with pytest.raises(RuntimeError, match='syntax check failed'):
-            asyncio.run(extension_manager.reload())
+        result = asyncio.run(extension_manager.reload())
 
-        # 旧状态完整保留：扩展实例、命令、matcher 均未受影响
+        # 语法预检失败早退：返回结构化结果且旧状态完整保留
+        assert result.success is False
+        assert result.failed_stage == 'syntax'
+        assert result.recovered is True
         assert extension_manager.registry['Greet'] is old_extension
-        assert command_manager.get_command('extension:Greet:greet').description == 'v1 description'
+        greet_command = command_manager.get_command('extension:Greet:greet')
+        assert greet_command is not None
+        assert greet_command.description == 'v1 description'
         assert old_matcher in nonebot_matchers[_MATCHER_PRIORITY]
         assert command_manager._built is True
 
@@ -218,7 +351,7 @@ class TestReloadCycle:
 # ===== 服务类型扩展重载 =====
 
 _SERVICE_V1 = """\
-from Scripts.Extensions import Extension, Service
+from Core.Extension import Extension, Service
 
 extension = Extension(id="Svc", name="Svc", version="1.0.0", types=("api",))
 
@@ -238,7 +371,7 @@ class GreetService(Service):
 """
 
 _SERVICE_V2 = """\
-from Scripts.Extensions import Extension, Service
+from Core.Extension import Extension, Service
 
 extension = Extension(id="Svc", name="Svc", version="2.0.0", types=("api",))
 
@@ -267,15 +400,17 @@ class TestReloadServices:
         asyncio.run(extension_manager.start())
         old_extension = extension_manager.registry['Svc']
         old_service = extension_manager.get_service('greet')
-        assert old_service.say() == 'hello v1'
+        assert old_service is not None
+        assert old_service.say() == 'hello v1'  # pyright: ignore[reportAttributeAccessIssue]
 
         (greet_extension_dir / 'Svc.py').write_text(_SERVICE_V2, encoding='Utf-8')
         asyncio.run(extension_manager.reload())
 
         new_service = extension_manager.get_service('greet')
+        assert new_service is not None
         assert new_service is not old_service
-        assert new_service.say() == 'hello v2'
-        assert old_service.disabled is True  # 旧服务已完成 on_disable
+        assert new_service.say() == 'hello v2'  # pyright: ignore[reportAttributeAccessIssue]
+        assert old_service.disabled is True  # pyright: ignore[reportAttributeAccessIssue]  # 旧服务已完成 on_disable
         assert extension_manager.registry['Svc'] is not old_extension
         assert extension_manager.registry['Svc'].metadata.version == '2.0.0'
 
@@ -297,8 +432,8 @@ name = "test_renderer"
 """
 
 _RENDERER_CODE = """\
-from Scripts.Extensions import Extension
-from Scripts.Extensions.Renderer import BaseRenderer
+from Core.Extension import Extension
+from Core.Extension.Renderer import BaseRenderer
 
 extension = Extension(id="Rend", name="Rend", version="1.0.0", types=("renderer",))
 
@@ -311,7 +446,7 @@ class TestRenderer(BaseRenderer):
 
 class TestReloadRenderers:
     def test_reload_replaces_renderer_instances(self, greet_extension_dir, monkeypatch):
-        from Scripts.Config import config
+        from Core.Config import config
 
         monkeypatch.setattr(config.image, 'mode', True)
         monkeypatch.setattr(config.image, 'renderer', 'test_renderer')
@@ -350,6 +485,7 @@ types = ["template"]
 
 [template]
 entry = "Templates"
+support_renders = ["*"]
 
 [template.config_schema.title]
 type = "string"

@@ -17,7 +17,9 @@ UniBot uses a **dual-config-file** system, separately managing the framework lay
 | `Config.toml` | Project root | Bot custom config (commands, messages, images, etc.) | TOML |
 | `Config/Extensions.toml` | `Config/` directory | Extension toggle switch (one key per extension) | TOML |
 | `Config/Extensions/<id>.toml` | `Config/Extensions/` directory | Independent config for each extension (one file per extension) | TOML |
-| `Config/Messages.zh.toml` / `Config/Messages.en.toml` | `Config/` directory | Bilingual bot message packs (loaded by `language`) | TOML |
+| `Config/Messages.{zh,en}.toml` | `Config/` directory | User overrides of message text (only changed keys), hot-applies on save | TOML |
+| `Core/Locales/System.{zh,en}.toml` | `Core/Locales/` directory | System built-in text (system commands + extension/plugin names + `api.*` UI text), read-only and not overridable | TOML |
+| `Core/Locales/Messages.{zh,en}.toml` | `Core/Locales/` directory | Default translations of message text (shipped with the system) | TOML |
 :::
 
 ==In daily use, the vast majority of configuration can be done visually in the WebUI without manually editing these files.== This page is for scenarios that require deep tuning or manual deployment.
@@ -50,6 +52,12 @@ UniBot uses a **dual-config-file** system, separately managing the framework lay
   ```
 :::
 
+::: tip Superusers live in two places
+`SUPERUSERS` in `.env` is used by the NoneBot framework (framework-level permissions);
+`bot_superusers` in `Config.toml` is maintained by the bot (written by the `/bot superusers`
+command and token authorization). The two are merged.
+:::
+
 ### Minecraft Server Configuration
 
 ```ini
@@ -77,7 +85,9 @@ For other platforms (Telegram, Discord, Kook, etc.), refer to the corresponding 
 
 ## `Config.toml` — Bot Configuration
 
-`Config.toml` is the main configuration for the bot's business layer, using the TOML format. Nested tables are automatically flattened into config fields (for example, `enabled` under `[webui]` → `webui_enabled`).
+`Config.toml` is the main configuration for the bot's business layer, using the TOML format. Nested tables are automatically flattened into config fields (for example, `mode` under `[image]` → `image_mode`).
+
+The admin panel (WebUI) is a **built-in feature** that is always enabled with the bot; there is no switch in `Config.toml`.
 
 ### Basic Configuration
 
@@ -91,6 +101,11 @@ For other platforms (Telegram, Discord, Kook, etc.), refer to the corresponding 
 
   # Whether to treat all admins as superusers
   admin_superusers = true
+
+  # Superusers (user IDs with admin privileges, such as QQ numbers),
+  # merged with SUPERUSERS from .env
+  # Maintained automatically by the /bot superusers command and token authorization
+  bot_superusers = []
 
   # Fake player prefix, the classification basis for the list command,
   # and the criterion for join-server broadcasts
@@ -112,7 +127,7 @@ For other platforms (Telegram, Discord, Kook, etc.), refer to the corresponding 
 :::
 
 ::: note Faster authorization
-`command_groups` / `message_groups` / `SUPERUSERS` can also be completed automatically through the **token authorization** guided by the WebUI "Quick Start": just send the auth token in any platform group chat. See [Feature Guide](/en/guide/features.html).
+`command_groups` / `message_groups` / `bot_superusers` can also be completed automatically through the **token authorization** guided by the WebUI "Quick Start": just send the auth token in any platform group chat. See [Feature Guide](/en/guide/features.html).
 :::
 
 ### Message Sync
@@ -159,17 +174,15 @@ For other platforms (Telegram, Discord, Kook, etc.), refer to the corresponding 
 # Whitelist command name
 whitelist_command = "whitelist"
 
-# Compatible mode for retrieving the player list (listens to join/leave updates; may be inaccurate)
+# Compatible mode for retrieving the player list (uses QueQiao get_player_list by default;
+# when enabled, listens to join/leave updates for older servers without this API; may be inaccurate)
 list_compatible_mode = false
 ```
 
-### WebUI Admin Panel
+### Admin Panel (WebUI)
 
-```toml
-[webui]
-# Whether to enable the WebUI (requires the webui dependency to be installed)
-enabled = true
-```
+WebUI is built in and starts with the bot — just open `http://<your-ip>:<port>/webui`, no configuration required.
+Frontend sources live in the repo's `WebUi/` directory. Release packages place the output directly under `WebUi/` (`index.html` + `assets/`); when deploying from source, run `bun install && bun run build` in `WebUi/`, which outputs to `WebUi/dist/`.
 
 ### Image Rendering
 
@@ -200,54 +213,57 @@ After modification, the extension validates and applies the config immediately; 
 
 ---
 
-## `Config/Messages.zh.toml` / `Config/Messages.en.toml` — Message Text
+## Language Packs & User Overrides
 
-All of the bot's outbound prompts/broadcast text is centralized in message pack files. They support `{placeholder}` formatting and apply instantly after saving in the WebUI.
+All of the bot's text is carried by a unified I18n engine with `{placeholder}` formatting. **Default translations and user overrides are kept separate**: language packs live under `Core/Locales/` (placed inside `Core/` to prevent accidental edits), while user changes are stored separately under `Config/`.
 
-- With `language = "zh"`, `Messages.zh.toml` is loaded (the legacy single file `Messages.toml` is still accepted as a Chinese-pack fallback)
-- With `language = "en"`, `Messages.en.toml` is loaded
-- Both packs share identical keys and can be customized independently; switch packs via the `language` field in `Config.toml`
+### Default translations (shipped with the system)
 
-```toml
-[events]
-player_join = "玩家 {player} 加入了游戏。"        # en pack: "Player {player} joined the game."
+- **System layer `Core/Locales/System.{zh,en}.toml`** (shipped with the system, **read-only** and **not overridable**): contains the **system command** (`/bot`), the **names/descriptions of every extension/plugin**, and the **WebUI backend `api.*` interface text**.
+- **Messages layer `Core/Locales/Messages.{zh,en}.toml`** (shipped with the system, used as the default translation): every message outside the system keys (event broadcasts, other commands, etc.).
+- Extension packs live in `Extensions/<id>/Locales/{zh,en}.toml` under the `ext.<id>.*` namespace.
 
-[commands.send]
-sent = "已向服务器发送消息：{content}。"
+### User overrides (`Config/Messages.{zh,en}.toml`)
 
-[commands.luck]
-result = "你今天的人品为 {point}，{tips}"
+Changes made in the WebUI **Message Text** editor no longer rewrite the language packs; instead they are written to dedicated override files:
+
+```
+Config/Messages.zh.toml     # user overrides for Chinese messages
+Config/Messages.en.toml     # user overrides for English messages
 ```
 
-*Note: do not delete existing keys.* Missing required items will cause the bot to fail to start.
+- Override files **store only the keys you changed**; unchanged keys are never written, and a key is removed automatically when it is reverted to the default translation.
+- The effective priority is: **user override → default messages layer → system layer / extensions**. System-layer keys (system commands, extension/plugin names, `api.*` UI text) are **protected and cannot be overridden**.
+- Overridability is decided by **file origin**: any key provided by `System.*.toml` is treated as a system key (protected); keys from `Messages.*.toml` or extension packs are user-overridable.
+- Saving applies instantly with **no restart**. With `language = "zh"` the `zh` pack and its overrides are read; with `language = "en"` the `en` pack and its overrides are read.
 
-::: tip Hidden blocks (# Hidden Start / # Hidden End)
-The `# Hidden Start` / `# Hidden End` comment lines and everything between them are **completely hidden** from the WebUI message editor:
-on save they are re-inserted at their original position (located by the visible content preceding each block) and are still loaded by the bot.
-If the locating content is deleted, the block is appended to the end of the file with full markers on save — data is never lost.
-Do not type these markers manually in the WebUI editor (they are ignored).
-:::
+```toml
+# Config/Messages.zh.toml (contains only the keys you changed)
+[core.events]
+player_join = "玩家 {player} 上线啦！"
+
+[core.commands.send]
+sent = "已向服务器发送消息：{content}。"
+```
 
 ::: tip Panel language and message language are independent
 The WebUI panel language (Chinese / English) is switched from the top-right corner of the panel and stored only in your browser;
 dynamic API messages follow the browser language automatically. Neither is related to the `language` field.
+The **Message Text** editor edits overrides in the language that follows the **panel language** (a Chinese panel edits Chinese overrides, an English panel edits English overrides); no separate switch is needed.
 :::
 
 ---
 
 ## Dependencies & Optional Features
 
-Different optional features require additional dependencies, so sync the corresponding extra before enabling:
+WebUI admin panel dependencies (`psutil` / `PyJWT` / `bcrypt` / `cryptography` / `qrcode`) are part of the main dependency set, so `uv sync` installs them. Python dependencies declared by extensions are aggregated into the `extensions` optional group:
 
 ```bash
-# WebUI admin panel
-uv sync --no-dev --extra webui
-
-# Extension dependencies (Python dependencies declared by enabled extensions)
-uv sync --no-dev --extra webui --extra extensions
+# Core + extension dependencies
+uv sync --no-dev --extra extensions
 ```
 
-==Before enabling a feature, first confirm that the corresponding extra is installed==, otherwise the feature cannot work properly.
+==Extension dependencies may prevent extensions from loading correctly until installed==; the extension install flow triggers dependency sync automatically.
 
 Image rendering's Python dependencies are declared by the **rendering engine extension itself** (`[dependencies].python` in `Extension.toml`) and synced via the `extensions` extra after installation — ==no separate image extra is needed==.
 

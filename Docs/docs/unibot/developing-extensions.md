@@ -25,7 +25,7 @@ description: UniBot 扩展开发指南：从零编写、配置并分发扩展，
 每个代码型扩展在模块导入期间必须创建**且仅创建一个** `Extension` 实例，通常命名为 `extension`：
 
 ```python
-from Scripts.Extensions import Extension
+from Core.Extension import Extension
 
 extension = Extension(
     id='WeatherExt',
@@ -38,7 +38,7 @@ extension = Extension(
 元数据可通过构造参数声明，也可在 `Extension` 子类上用类属性声明：
 
 ```python
-from Scripts.Extensions import Extension
+from Core.Extension import Extension
 
 
 class WeatherExtension(Extension):
@@ -75,7 +75,7 @@ extension = WeatherExtension()
 适合简单指令，一个文件即可：
 
 ```python title="Extensions/Hello.py"
-from Scripts.Extensions import Command, Extension
+from Core.Extension import Command, Extension
 
 extension = Extension(id='Hello', name='你好', version='1.0.0', types=('command',))
 
@@ -91,12 +91,14 @@ class HelloCommand(Command):
 
 单文件扩展的 `extension.id` 必须与文件名一致。单文件扩展同样拥有注入的 `config`、`data`、logger 与生命周期方法；它不能通过直接导入内部模块绕过这些边界。
 
+> 注意：单文件扩展在**发现阶段就会被导入**（执行模块顶层代码以读取清单）。因此顶层代码必须可重复执行、保持幂等，且不能依赖 NoneBot 完成初始化后的运行时状态（如已连接的适配器、Bot 实例）；需要这些状态的逻辑请放到 `on_load()` 等生命周期方法中。
+
 ### 目录型扩展
 
 适合多模块、含配置与依赖的完整扩展：
 
 ```python title="Extensions/WeatherExt/__init__.py"
-from Scripts.Extensions import Extension
+from Core.Extension import Extension
 
 extension = Extension()
 
@@ -153,6 +155,7 @@ name = "myengine"               # 渲染器名称，必须与 BaseRenderer.name 
 [template]                      # 仅模板扩展需要
 entry = "Templates"             # 模板根目录（相对扩展包根目录）
 resources = []                  # 可选资源扩展 id，按声明顺序组成资源查找范围
+support_renders = ["*"]         # 支持的渲染引擎 name（必填非空，['*'] = 全部支持）
 
 [resources]                     # 仅资源扩展需要
 root = "Resources"              # 资源根目录（相对扩展包根目录）
@@ -171,7 +174,7 @@ root = "Resources"              # 资源根目录（相对扩展包根目录）
 | `[dependencies]` | `extensions` | 依赖的其它扩展 id，用于拓扑排序与缺失依赖检测 |
 | `[dependencies]` | `python` | 需安装的第三方 Python 依赖 |
 | `[renderer]` | `name` | 渲染器名称，必须与注册的 `BaseRenderer.name` 一致 |
-| `[template]` | `entry` / `resources` | 模板根目录与资源依赖 |
+| `[template]` | `entry` / `resources` / `support_renders` | 模板根目录、资源依赖与支持的渲染引擎（`support_renders` 必填，`["*"]` 表示全部） |
 | `[resources]` | `root` | 资源根目录 |
 :::
 
@@ -253,7 +256,7 @@ data = extension.data.read_json('cache.json')
 
 ```python
 # Extensions/Greet/__init__.py
-from Scripts.Extensions import Command, Extension, SubCommand
+from Core.Extension import Command, Extension, SubCommand
 from nonebot_plugin_alconna import Match
 
 extension = Extension(config_model=None)
@@ -296,6 +299,18 @@ class GreetCommand(Command):
 | `declare()` | 声明参数与子命令 |
 | `handler` | 主命令处理器，通过 `return` 携带要发送的内容 |
 | `image_handler` | 图片模式下的渲染处理器（可选） |
+| `parent` | **仅子命令**持有，指向直接父命令实例（主命令无此属性） |
+:::
+
+::: tip 访问父命令
+`parent` 定义在 `SubCommand` 上，框架实例化子命令时自动传入父命令实例，可用于调用父命令类上定义的公用方法。用泛型标注父类型即可获得完整类型提示：
+
+```python
+class Check(SubCommand['BroadcastCommand']):
+    async def handler(self) -> str:
+        # 调用父命令类上定义的公用方法
+        return self.parent.render_summary()
+```
 :::
 
 ### 参数声明
@@ -351,7 +366,7 @@ async def image_handler(self) -> bytes:
 
 ```python
 from pydantic import BaseModel, Field
-from Scripts.Extensions import Extension, Service
+from Core.Extension import Extension, Service
 
 
 class GreetConfig(BaseModel):
@@ -396,19 +411,19 @@ UniBot 随框架内置三个 `api` 类型扩展，开箱即用，通过 `extensi
 |------|--------|--------|------|
 | `Players` | `PlayerService` | `player` | 玩家绑定数据管理 |
 | `Servers` | `ServerService` | `server` | Minecraft 服务器交互 |
-| `Task` | `TaskService` | `task` | 定时任务管理 |
+| `Background` | `BackgroundService` | `background` | 后台事务调度管理 |
 :::
 
 获取方式支持按**服务类**或**注册名**两种写法，按类获取会额外校验实际类型：
 
 ```python
-from Scripts.Extensions.Builtin.Services.Players import PlayerService
-from Scripts.Extensions.Builtin.Services.Servers import ServerService
-from Scripts.Extensions.Builtin.Services.Task import TaskService
+from Core.Builtin.Services.Players import PlayerService
+from Core.Builtin.Services.Servers import ServerService
+from Core.Builtin.Services.Background import BackgroundService
 
 player_service = extension.api.get(PlayerService)  # 按类获取，类型不匹配抛 TypeError
 server_service = extension.api.get('server')  # 按注册名获取
-task_service = extension.api.get(TaskService)
+background_service = extension.api.get(BackgroundService)
 if player_service is None:
     # 服务未注册或所在扩展被禁用，使用前应判空
     ...
@@ -441,26 +456,28 @@ if player_service is None:
 | `check_online() -> bool` | 是否有服务器在线 |
 | `execute(command) -> dict[str, str \| None]` | 向所有服务器执行控制台指令，返回 `{名称: 结果}`，失败为 `None` |
 | `get_status(server) -> dict` | 获取单台服务器状态（在线、版本、人数、CPU、内存等） |
-| `get_player_list(server) -> tuple[list[str], int]` | 获取单台服务器玩家列表与人数上限 |
+| `get_player_list(server) -> tuple[list[str], int]` | 通过鹊桥 `get_player_list` 接口获取单台服务器玩家列表与人数上限 |
 | `broadcast(message, except_server='') -> dict[str, None]` | 向所有服务器广播消息，可排除指定服务器 |
 :::
 
-### TaskService — 定时任务服务
+### BackgroundService — 后台事务调度服务
 
-扩展 id `Task`，封装全局 `TaskManager` 的定时任务调度能力，代理 `Scripts.Managers.task_manager` 单例，不复制调度状态。
+扩展 id `Background`，封装全局 `BackgroundManager` 的周期/延迟调度能力，代理 `Core.Managers.background_manager` 单例，不复制调度状态。
 
-::: table title="TaskService 方法" copy="all"
+> 与「任务中心」（`TaskCenter`，见接口文档）职责不同：本服务只负责**周期性/延迟事务**，任务中心负责任务提交、进度与取消。
+
+::: table title="BackgroundService 方法" copy="all"
 | 方法 | 说明 |
 |------|------|
-| `started`（属性） | 任务管理器是否已启动调度 |
-| `task_names`（属性） | 全部已注册任务的名称列表 |
-| `add(name, runner, interval, *, immediate=False) -> bool` | 注册按固定间隔循环执行的任务，`immediate` 为 `True` 时先执行再等待 |
+| `started`（属性） | 调度器是否已启动 |
+| `job_names`（属性） | 全部已注册事务的名称列表 |
+| `add(name, runner, interval, *, immediate=False) -> bool` | 注册按固定间隔循环执行的事务，`immediate` 为 `True` 时先执行再等待 |
 | `add_once(name, runner, delay) -> bool` | 注册延迟指定秒数后仅执行一次的事务，执行完毕自动注销 |
-| `remove(name) -> bool` | 注销并停止指定任务，未注册返回 `False` |
-| `get(name) -> ScheduledTask \| None` | 按名称获取任务对象 |
-| `status() -> dict` | 全部任务的配置与运行状态快照，供调试与 WebUI 展示 |
-| `start_task(name) -> bool` | 启动单个已注册任务的调度，已在运行时跳过 |
-| `stop_task(name) -> bool` | 停止单个任务的调度，不影响其注册信息 |
+| `remove(name) -> bool` | 注销并停止指定事务，未注册返回 `False` |
+| `get(name) -> BackgroundJob \| None` | 按名称获取事务对象 |
+| `status() -> dict` | 全部事务的配置与运行状态快照，供调试与 WebUI 展示 |
+| `start_job(name) -> bool` | 启动单个已注册事务的调度，已在运行时跳过 |
+| `stop_job(name) -> bool` | 停止单个事务的调度，不影响其注册信息 |
 :::
 
 ### 示例：广播扩展
@@ -481,8 +498,8 @@ types = ["command"]
 ```
 
 ```python title="Extensions/Broadcast/__init__.py" :active
-from Scripts.Extensions import Command, Extension, SubCommand
-from Scripts.Extensions.Builtin.Services.Servers import ServerService
+from Core.Extension import Command, Extension, SubCommand
+from Core.Builtin.Services.Servers import ServerService
 
 extension = Extension()
 
@@ -536,7 +553,7 @@ class BroadcastCommand(Command):
 渲染器扩展为图片渲染提供引擎能力，继承 `BaseRenderer` 并实现 `setup` / `render` / `shutdown`：
 
 ```python
-from Scripts.Extensions import BaseRenderer, Extension
+from Core.Extension import BaseRenderer, Extension
 
 extension = Extension(config_model=None)
 
@@ -582,7 +599,7 @@ name = "myengine"
 渲染器可覆写 `deal_online_asset()` / `deal_file_asset()` 调整转换逻辑：
 
 ```python
-from Scripts.Extensions import BaseRenderer, Extension, FileAsset
+from Core.Extension import BaseRenderer, Extension, FileAsset
 
 
 @extension.register_renderer
@@ -614,6 +631,7 @@ types = ["template"]
 [template]
 entry = "Templates"
 resources = ["DefaultResources"]
+support_renders = ["*"]
 
 [template.config_schema.primary_color]
 type = "color"
@@ -697,7 +715,7 @@ async def image_handler(self) -> bytes:
 ```python
 from pathlib import Path
 
-from Scripts.Extensions import FileAsset, OnlineAsset
+from Core.Extension import FileAsset, OnlineAsset
 
 return await extension.render_image(
     'Card',
@@ -712,7 +730,8 @@ return await extension.render_image(
 
 - `FileAsset(path)` 标记本地文件，`OnlineAsset(url)` 标记在线 URL；包装会递归作用于上下文中的 dict / list。
 - 模板内直接使用对应键即可，无需关心当前引擎（html2pic / Playwright）的引用差异。
-- 模板包由核心 `config.image.template` 选择，`template` 参数表示包内模板名称。
+- 模板包由核心 `config.image.template` 选择（缺失时回退 `Default`），`template` 参数表示包内模板名称。
+- 模板必须在 `[template].support_renders` 中声明支持的渲染引擎；当前引擎不支持时自动改用声明中已安装的可用引擎。
 - Jinja 上下文中的 `config` 始终来自当前选中的模板包，与调用方扩展的配置无关。
 - 未绑定、图片模式关闭、模板不存在、资源依赖未启用或渲染器不可用都会给出明确异常或日志。
 
@@ -741,7 +760,8 @@ class WeatherExtension(Extension):
 
 规则：
 
-- `on_load()` / `on_enable()` 按拓扑顺序执行（被依赖方先执行）；失败时回滚本次已启用的扩展。
+- `on_load()` / `on_enable()` 按拓扑顺序执行（被依赖方先执行）；单个扩展失败只清理自身，
+    依赖它的扩展标记为不可用，无关扩展继续运行。
 - 关闭时按依赖逆拓扑顺序执行 `on_disable()`；单个扩展清理失败不阻止其它扩展关闭。
 - `on_disable()` 只释放已启动的资源，==不删除配置或业务数据==。
 
@@ -762,12 +782,12 @@ UniBot 随框架内置 8 个命令扩展，全部都是普通 `Command` 类，==
 | `Server` | `ServerCommand` | `/server` | `builtin:server` | 服务器列表 |
 :::
 
-指令扩展可以通过**类继承**覆盖任意内置命令：继承内置 `Command` 类并覆写需要修改的字段或方法，业务逻辑仍可继承复用。内置命令类从 `Scripts.Extensions.Builtin.Commands` 导入：
+指令扩展可以通过**类继承**覆盖任意内置命令：继承内置 `Command` 类并覆写需要修改的字段或方法，业务逻辑仍可继承复用。内置命令类从 `Core.Builtin.Commands` 导入：
 
 ```python
 # Extensions/MyListExt/Commands.py
-from Scripts.Extensions import Extension
-from Scripts.Extensions.Builtin.Commands.List import ListCommand
+from Core.Extension import Extension
+from Core.Builtin.Commands.List import ListCommand
 
 
 extension = Extension()
@@ -786,8 +806,8 @@ class MyListCommand(ListCommand):
 
 ```python
 # Extensions/MyBotExt/Commands.py
-from Scripts.Extensions import Extension
-from Scripts.Extensions.Builtin.Commands.Bot import BotCommand
+from Core.Extension import Extension
+from Core.Builtin.Commands.Bot import BotCommand
 
 
 extension = Extension()

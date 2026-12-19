@@ -1,11 +1,13 @@
 """Minecraft 服务器 API 服务测试。"""
 
 import asyncio
+from types import SimpleNamespace
 from typing import Any
 
-from Scripts import Globals
-from Scripts.Extensions import extension_manager
-from Scripts.Extensions.Builtin.Services import Servers
+from Core.Builtin.Services import Servers
+from Core.Extension import extension_manager
+from Core.Managers.GroupServers import GroupServerManager
+from Core.RuntimeState import runtime_state
 
 
 class _Adapter:
@@ -13,6 +15,7 @@ class _Adapter:
 
     def __init__(self, bots: dict[str, Any]) -> None:
         self.bots = bots
+        self.minecraft_config = SimpleNamespace(minecraft_ws_urls={'offline': []})
 
 
 class _Bot:
@@ -29,9 +32,11 @@ class _RconBot(_Bot):
         return f'§6已执行 {command}：§cOK'
 
 
-def test_server_service_lifecycle_and_selection(monkeypatch) -> None:
+def test_server_service_lifecycle_and_selection(monkeypatch, tmp_path) -> None:
     first = _Bot('survival')
     second = _Bot('creative')
+    group_server_manager = GroupServerManager(tmp_path / 'GroupServers.toml')
+    monkeypatch.setattr(Servers, 'group_server_manager', group_server_manager)
     monkeypatch.setattr(
         Servers,
         'get_adapter',
@@ -47,16 +52,17 @@ def test_server_service_lifecycle_and_selection(monkeypatch) -> None:
     asyncio.run(service.on_enable())
 
     assert service.name == 'server'
-    assert Globals.server_service is service
+    assert runtime_state.server_service is service
     assert service.check_online() is True
     assert service.get_server(1) is first
     assert service.get_server('2') is second
     assert service.get_server('creative') is second
     assert service.get_server('missing') is None
+    assert group_server_manager.server_ids(set(service.servers)) == {'survival', 'creative', 'offline'}
 
     asyncio.run(service.on_disable())
     assert service.check_online() is False
-    assert Globals.server_service is None
+    assert runtime_state.server_service is None
 
 
 def test_server_service_is_registered() -> None:
@@ -69,7 +75,7 @@ def test_server_service_is_registered() -> None:
 
 def test_execute_strips_color() -> None:
     service = Servers.ServerService()
-    service.servers = {'survival': _RconBot('survival')}
+    service.servers = {'survival': _RconBot('survival')}  # pyright: ignore[reportAttributeAccessIssue]
 
     result = asyncio.run(service.execute('fake_command'))
 
@@ -82,7 +88,7 @@ def test_execute_failure_returns_none() -> None:
             raise RuntimeError('boom')
 
     service = Servers.ServerService()
-    service.servers = {'survival': _FailBot('survival')}
+    service.servers = {'survival': _FailBot('survival')}  # pyright: ignore[reportAttributeAccessIssue]
 
     result = asyncio.run(service.execute('fake_command'))
 
@@ -104,19 +110,36 @@ def test_execute_broadcast_collects_failures() -> None:
             raise RuntimeError('boom')
 
     service = Servers.ServerService()
-    service.servers = {'good': _RconBot('good'), 'bad': _FailBot('bad')}
+    service.servers = {'good': _RconBot('good'), 'bad': _FailBot('bad')}  # pyright: ignore[reportAttributeAccessIssue]
 
     results = asyncio.run(service.execute('fake_command'))
 
     assert results == {'good': '已执行 fake_command：OK', 'bad': None}
 
 
-def test_get_player_list_strips_color() -> None:
+def test_get_player_list_uses_api() -> None:
     class _ListBot(_Bot):
-        async def send_rcon_command(self, command: str) -> str:
-            return '§6There are §a3 of a max of §c10 players online: §balice, §dbob, §ecarol'
+        async def get_player_list(self) -> list[SimpleNamespace]:
+            return [SimpleNamespace(nickname='alice'), SimpleNamespace(nickname='bob'), SimpleNamespace(nickname='carol')]
 
-    players, max_players = asyncio.run(Servers.ServerService().get_player_list(_ListBot('survival')))
+        async def get_status(self) -> SimpleNamespace:
+            return SimpleNamespace(server_list_ping=SimpleNamespace(players=SimpleNamespace(max=10)))
+
+    players, max_players = asyncio.run(Servers.ServerService().get_player_list(_ListBot('survival')))  # pyright: ignore[reportArgumentType]
 
     assert players == ['alice', 'bob', 'carol']
     assert max_players == 10
+
+
+def test_get_player_list_failure_returns_empty() -> None:
+    class _FailBot(_Bot):
+        async def get_player_list(self) -> list[SimpleNamespace]:
+            raise RuntimeError('boom')
+
+        async def get_status(self) -> SimpleNamespace:
+            raise RuntimeError('boom')
+
+    players, max_players = asyncio.run(Servers.ServerService().get_player_list(_FailBot('survival')))  # pyright: ignore[reportArgumentType]
+
+    assert players == []
+    assert max_players == 0
