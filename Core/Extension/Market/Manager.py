@@ -20,10 +20,9 @@ from pathlib import Path
 import tomlkit
 
 from Core.Constants import MARKET_CACHE_TTL, STATES_PATH
-from Core.Files import atomic_write
+from Core.Files import ArchiveError, atomic_write, safe_extract_zip
 from Core.Logging import exception_logger, logger
 from Core.Network import github_download, request
-from Core.Utils import ArchiveError, safe_extract_zip
 
 from ..Errors import ExtensionError, ManifestError
 from ..Manifest import (
@@ -183,7 +182,9 @@ class ExtensionMarketManager:
             # 损坏时先备份原文件，避免后续写入直接覆盖导致不可恢复
             backup = path.with_name(f'{path.name}.corrupt.{int(time.time())}')
             path.replace(backup)
-            logger.error(f'Failed to read extension install states ({error}); backed up to {backup}, starting with empty data.')
+            logger.error(
+                f'Failed to read extension install states ({error}); backed up to {backup}, starting with empty data.'
+            )
             return {}
         states: dict[str, ExtensionInstallState] = {}
         for extension_id, raw in data.items():

@@ -7,7 +7,7 @@ import tomlkit
 from packaging.version import InvalidVersion, Version
 
 from Core.Config import config
-from Core.Files import atomic_write
+from Core.Files import atomic_write, safe_extract_zip
 from Core.Logging import exception_logger, logger
 from Core.Network import github_download, request
 
@@ -67,9 +67,7 @@ class VersionManager:
 
     def print_update_notice(self) -> None:
         """检测到新版本时在控制台输出更新提醒。"""
-        logger.info(
-            f'New version {self.latest_version} available (current {self.version}), update in time.'
-        )
+        logger.info(f'New version {self.latest_version} available (current {self.version}), update in time.')
 
     async def fetch_latest(self) -> bool:
         """从 GitHub 拉取最新发布版本，成功返回 True。"""
@@ -114,8 +112,6 @@ class VersionManager:
         替换范围：Core 目录 + 根目录入口文件（Bot.py / Watchdog.py）。
         仅同步 pyproject.toml 的版本号，用户配置（Config.toml / .env 等）一律保留。
         """
-        from Core.Utils import safe_extract_zip
-
         core_dir = Path('Core')
         try:
             with tempfile.TemporaryDirectory() as temp_dir_name:
@@ -132,7 +128,7 @@ class VersionManager:
                     # 必须用复制而非移动：临时目录与工作目录可能不同盘，Windows 下 os.replace 无法跨盘移动
                     shutil.copytree(source, core_dir)
                 except Exception:
-                    shutil.rmtree(core_dir, ignore_errors=True)                 
+                    shutil.rmtree(core_dir, ignore_errors=True)
                     if backup_dir.exists():
                         backup_dir.rename(core_dir)
                     raise

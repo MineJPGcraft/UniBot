@@ -19,7 +19,7 @@ from Core.Extension import (
     extract_market_package,
     is_unibot_compatible,
 )
-from Core.Utils import MAX_ARCHIVE_FILES, ArchiveError, safe_extract_zip
+from Core.Files import MAX_ARCHIVE_FILES, ArchiveError, safe_extract_zip
 
 
 def _make_zip(files: dict[str, bytes]) -> bytes:
@@ -96,7 +96,7 @@ class TestSafeExtractZip:
             safe_extract_zip(archive, tmp_path)
 
     def test_too_large_rejected(self, tmp_path, monkeypatch):
-        monkeypatch.setattr('Core.Utils.MAX_ARCHIVE_TOTAL', 10)
+        monkeypatch.setattr('Core.Files.MAX_ARCHIVE_TOTAL', 10)
         archive = _make_zip({'big.bin': b'x' * 100})
         with pytest.raises(ArchiveError):
             safe_extract_zip(archive, tmp_path)
