@@ -70,14 +70,13 @@ name = "Player Account Service"
 [builtin.background]
 name = "Background Job Service"
 
+[builtin.custom_commands]
+name = "Custom Commands"
+
 [builtin.collector]
 name = "Data Statistics"
 description = "Tracks total bot messages, per-scene message counts and active groups for the WebUI statistics page."
 usage = "Collects data automatically in the background; view it on the WebUI \"Statistics\" page."
-
-[builtin.custom_commands]
-name = "Custom commands"
-description = "Register and execute configured chat commands."
 
 [builtin.events]
 name = "Message Sync"
@@ -126,11 +125,12 @@ must_be_object = "Request body must be a JSON object"
 banned_retry = "Too many requests, please retry in {remain} seconds"
 rate_limited = "Too many requests, banned for {remain} seconds"
 
-[api.custom_commands]
-service_unavailable = "The custom command service is unavailable."
+[api.commands]
+custom_service_unavailable = "The custom command service is unavailable."
+not_found = "This command was removed. Refresh the list and retry."
 name_conflict = "These names conflict with existing commands or aliases: {names}"
-configuration_conflict = "The custom command settings changed or could not be read. Refresh the page and retry."
-write_failed = "Could not save the custom command settings."
+configuration_conflict = "The command settings changed or are unavailable for editing. Refresh the page and retry."
+write_failed = "Could not save the command settings."
 
 [api.servers]
 invalid_broadcast_targets = "Select online servers as broadcast targets."

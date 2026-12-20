@@ -28,10 +28,13 @@ def _init_nonebot():
 
 
 @pytest.fixture(autouse=True)
-def _isolate_extension_manager():
+def _isolate_extension_manager(tmp_path, monkeypatch):
     """每个测试前清空扩展管理器状态，避免测试间相互污染。"""
+    from Core import Constants
     from Core.Extension import extension_manager
 
+    monkeypatch.setattr(Constants, 'CUSTOM_COMMANDS_CONFIG_PATH', tmp_path / 'CustomCommands.toml')
+    monkeypatch.setattr(extension_manager.command_manager.configuration, 'path', tmp_path / 'Commands.toml')
     extension_manager.reset()
     yield
     extension_manager.reset()

@@ -1,46 +1,37 @@
-"""内置服务：自定义指令的配置、注册与执行。"""
+"""内置服务：自定义指令的配置、登记与执行。"""
 
 import asyncio
+from collections.abc import Callable, Coroutine, Iterable
 from contextlib import suppress
 from time import monotonic_ns
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, Any, TypeVar, cast, override
 
 from nonebot.adapters.minecraft import Bot
 from nonebot_plugin_uninfo import Uninfo
 
+from Core import Constants
 from Core.Builtin.Models.CustomCommands import CustomCommand, CustomCommandSettings, CustomCommandSnapshot
 from Core.Config import config, is_minecraft_command_allowed
-from Core.Constants import CUSTOM_COMMANDS_CONFIG_PATH, CUSTOM_COMMANDS_EXTENSION_ID, CUSTOM_COMMANDS_SERVICE_NAME
-from Core.Extension import (
-    Command,
-    CommandError,
-    Extension,
-    ExtensionConfigStore,
-    Service,
-    StorageError,
-    extension_manager,
-)
+from Core.Constants import CUSTOM_COMMAND_ID_PREFIX, CUSTOM_COMMANDS_SERVICE_NAME
+from Core.Extension import Command, CommandError, Extension, ExtensionConfigStore, Service, StorageError
 from Core.I18n import i18n_deferred, text
 from Core.Logging import logger
 from Core.Utils import get_permission, strip_minecraft_color, turn_message_text
 
 if TYPE_CHECKING:
-    from Core.Builtin.Services.Servers import ServerService
+    from .Servers import ServerService
 
-
-ALL_SERVERS = '*'
-
+WriteResult = TypeVar('WriteResult')
 
 extension = Extension(
-    id=CUSTOM_COMMANDS_EXTENSION_ID,
+    id='CustomCommands',
     name=i18n_deferred('builtin.custom_commands.name'),
-    description=i18n_deferred('builtin.custom_commands.description'),
     version='1.0.0',
     types=('api', 'command'),
 )
 
 
-async def send_server_command(server_name: str, server: Bot, command: CustomCommand) -> str:
+async def _send_server_command(server_name: str, server: Bot, command: CustomCommand) -> str:
     """执行单台服务器的控制台指令并生成聊天回复。"""
     action = command.action
     try:
@@ -55,111 +46,118 @@ async def send_server_command(server_name: str, server: Bot, command: CustomComm
 
 @extension.register_service
 class CustomCommandService(Service):
-    """管理自定义指令的配置和执行。"""
+    """管理自定义指令的配置与运行状态。"""
 
     name = CUSTOM_COMMANDS_SERVICE_NAME
 
     def __init__(self) -> None:
-        self.path = CUSTOM_COMMANDS_CONFIG_PATH
+        self.path = Constants.CUSTOM_COMMANDS_CONFIG_PATH
+        self.running = False
         self._write_lock = asyncio.Lock()
-        self._accepts_writes = False
-        self._config_store = self._load_config_store()
-        commands = self._config_store.value.commands if self._config_store is not None else ()
-        self._snapshot = CustomCommandSnapshot(
-            revision=monotonic_ns() // 1_000,
-            load_failed=self._config_store is None,
-            commands=commands,
-        )
-        # 扩展实例可在加载失败恢复时复用，命令处理器需要绑定本次加载的服务。
-        extension.commands.clear()
-        for definition in commands:
-            if definition.enabled:
-                self._register_command(definition)
-
-    def _load_config_store(self) -> ExtensionConfigStore[CustomCommandSettings] | None:
+        self._registered_commands: Callable[[], dict[str, Command]] = dict
         try:
-            return ExtensionConfigStore(self.path.parent, self.path.stem, CustomCommandSettings)
-        except (OSError, ValueError, StorageError) as error:
+            self._store = ExtensionConfigStore(self.path.parent, self.path.stem, CustomCommandSettings)
+        except (OSError, StorageError) as error:
             logger.error(f'无法加载自定义指令配置 {self.path}：{error}')
-            return None
+            self._store = None
+        self.snapshot = CustomCommandSnapshot(
+            revision=monotonic_ns() // 1_000,
+            load_failed=self._store is None,
+            commands=self._store.value.commands if self._store is not None else (),
+        )
 
-    @staticmethod
-    def _check_command_names(settings: CustomCommandSettings) -> None:
-        reserved_names = extension_manager.command_manager.get_command_names(exclude_owner=extension.id)
-        conflicts = sorted({command.name for command in settings.commands if command.enabled} & reserved_names)
-        if conflicts:
-            raise CommandError(', '.join(conflicts))
+    def _find_name_conflicts(self, commands: tuple[CustomCommand, ...]) -> set[str]:
+        reserved_names = {
+            name
+            for command_id, command in self._registered_commands().items()
+            if not command_id.startswith(CUSTOM_COMMAND_ID_PREFIX)
+            for name in (command.name, *command.aliases)
+        }
+        return {command.name for command in commands} & reserved_names
 
-    async def _save(self, settings: CustomCommandSettings, revision: int) -> CustomCommandSnapshot | None:
-        async with self._write_lock:
-            store = self._config_store
-            if not self._accepts_writes or store is None or self._snapshot.revision != revision:
-                return None
-            self._check_command_names(settings)
-            saved = await asyncio.to_thread(store.update, settings.model_dump(mode='json'))
-            self._snapshot = CustomCommandSnapshot(
-                revision=max(revision + 1, monotonic_ns() // 1_000),
+    async def _commit(self, commands: tuple[CustomCommand, ...]) -> None:
+        store = self._store
+        assert store is not None
+        saved = await asyncio.to_thread(store.update, {'commands': [command.model_dump() for command in commands]})
+        if saved.commands != self.snapshot.commands:
+            self.snapshot = CustomCommandSnapshot(
+                revision=max(self.snapshot.revision + 1, monotonic_ns() // 1_000),
                 commands=saved.commands,
             )
-            return self._snapshot
 
-    def _register_command(self, definition: CustomCommand) -> None:
-        """为一条已启用的配置生成并声明命令类。"""
+    async def _save(self, commands: tuple[CustomCommand, ...], revision: int) -> CustomCommandSnapshot | None:
+        async with self._write_lock:
+            if not self.running or self._store is None or self.snapshot.revision != revision:
+                return None
+            if conflicts := sorted(self._find_name_conflicts(commands)):
+                raise CommandError(', '.join(conflicts))
+            await self._commit(commands)
+            return self.snapshot
 
-        service = self
-
-        @extension.register_command
-        class ConfiguredCommand(Command):
-            name = definition.name
-            description = definition.description
-
-            @override
-            async def handler(self, session: Uninfo) -> str | None:
-                # 配置保存后立即停止已删除或停用的指令，重载时再移除登记。
-                current = service.get(self.name)
-                if current is None or not current.enabled or session.user.id == session.self_id:
-                    return None
-                return await service.execute(current, session)
+    async def _set_enabled(self, name: str, enabled: bool) -> bool | None:
+        async with self._write_lock:
+            if not self.running or self._store is None:
+                return None
+            definition = self.get_custom_command(name)
+            if definition is None:
+                raise KeyError(name)
+            if definition.enabled != enabled:
+                changed = definition.model_copy(update={'enabled': enabled})
+                await self._commit(
+                    tuple(changed if command is definition else command for command in self.snapshot.commands)
+                )
+            return enabled
 
     @staticmethod
-    async def _execute_all_servers(command: CustomCommand, server_service: 'ServerService') -> str:
-        """向所有已连接服务器并发发送指令，并按服务器逐行渲染回复。"""
-        servers = list(server_service.servers.items())
-        if not servers:
-            return text('core.commands.command.no_server')
-        replies = await asyncio.gather(*(send_server_command(name, server, command) for name, server in servers))
-        return await turn_message_text(replies)
-
-    @override
-    async def on_enable(self) -> None:
-        self._accepts_writes = True
-
-    @override
-    async def on_disable(self) -> None:
-        """停止接收写入，并等待进行中的写入提交。"""
-        self._accepts_writes = False
-        async with self._write_lock:
-            pass
-
-    def get(self, name: str) -> CustomCommand | None:
-        return next((command for command in self._snapshot.commands if command.name == name), None)
-
-    def snapshot(self) -> CustomCommandSnapshot:
-        return self._snapshot
-
-    async def save(self, settings: CustomCommandSettings, revision: int) -> CustomCommandSnapshot | None:
-        """保存配置，配置不可写或版本过期时返回 None。"""
-        # 请求取消时仍需完成写盘和快照更新，扩展停用会等候同一把锁。
-        saving = asyncio.create_task(self._save(settings, revision))
+    async def _complete_write(operation: Coroutine[Any, Any, WriteResult]) -> WriteResult:
+        # 请求取消时，仍需完成写盘和快照更新。
+        saving = asyncio.create_task(operation)
         try:
             return await asyncio.shield(saving)
         except asyncio.CancelledError:
-            with suppress(CommandError, StorageError):
+            with suppress(CommandError, KeyError, StorageError):
                 await asyncio.shield(saving)
             raise
 
-    async def execute(self, command: CustomCommand, session: Uninfo) -> str:
-        """向配置指定的服务器发送指令并生成聊天回复。"""
+    def build_commands(self, registered_commands: Callable[[], dict[str, Command]]) -> dict[str, Command]:
+        """为当前配置生成命令实例，跳过与已登记名称或别名冲突的定义。"""
+        self._registered_commands = registered_commands
+        commands = self.snapshot.commands
+        conflicts = self._find_name_conflicts(commands)
+        for name in sorted(conflicts):
+            logger.warning(f'自定义指令 {name} 与已注册指令或别名冲突，已跳过注册。')
+        return {
+            f'{CUSTOM_COMMAND_ID_PREFIX}{definition.name}': ConfiguredCommand(definition, self)
+            for definition in commands
+            if definition.name not in conflicts
+        }
+
+    @override
+    async def on_enable(self) -> None:
+        self.running = True
+
+    @override
+    async def on_disable(self) -> None:
+        self.running = False
+        async with self._write_lock:
+            pass
+
+    def get_custom_command(self, name: str) -> CustomCommand | None:
+        return next((command for command in self.snapshot.commands if command.name == name), None)
+
+    async def save_custom_commands(
+        self, commands: tuple[CustomCommand, ...], revision: int
+    ) -> CustomCommandSnapshot | None:
+        return await self._complete_write(self._save(commands, revision))
+
+    async def set_enabled(self, name: str, enabled: bool) -> bool | None:
+        return await self._complete_write(self._set_enabled(name, enabled))
+
+    async def execute(self, name: str, session: Uninfo) -> str | None:
+        """按当前配置检查权限并执行自定义指令。"""
+        command = self.get_custom_command(name)
+        if not self.running or command is None or not command.enabled or session.user.id == session.self_id:
+            return None
         if command.admin_only and not get_permission(session):
             return text('core.commands.command.no_permission')
 
@@ -180,10 +178,40 @@ class CustomCommandService(Service):
         server_service = cast('ServerService | None', extension.api.get('server'))
         if server_service is None:
             return text('core.commands.command.no_server')
-        if action.server == ALL_SERVERS:
-            return await self._execute_all_servers(command, server_service)
+        if action.server == '*':
+            servers = list(server_service.servers.items())
+            if not servers:
+                return text('core.commands.command.no_server')
+            replies = await asyncio.gather(*(_send_server_command(name, server, command) for name, server in servers))
+            return await turn_message_text(replies)
         server = server_service.servers.get(action.server)
         if server is None:
             return text('core.commands.command.server_not_found', server_flag=action.server)
 
-        return await send_server_command(action.server, server, command)
+        return await _send_server_command(action.server, server, command)
+
+
+class ConfiguredCommand(Command):
+    """将已登记的指令名称关联到服务中的当前配置。"""
+
+    def __init__(self, definition: CustomCommand, service: CustomCommandService) -> None:
+        self.name = definition.name
+        self.description = definition.description
+        self._service = service
+        super().__init__()
+
+    @override
+    def is_enabled(self) -> bool:
+        definition = self._service.get_custom_command(self.name)
+        return self._service.running and definition is not None and definition.enabled
+
+    @override
+    async def handler(self, session: Uninfo) -> str | None:
+        return await self._service.execute(self.name, session)
+
+
+@extension.register_command_provider
+def provide_commands(registered_commands: Callable[[], dict[str, Command]]) -> Iterable[tuple[str, Command]]:
+    service = extension.api.get(CustomCommandService)
+    assert service is not None
+    return service.build_commands(registered_commands).items()

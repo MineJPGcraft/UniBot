@@ -14,8 +14,8 @@ extension = Extension(id='Help', name=i18n_deferred('builtin.help.name'), versio
 
 
 def get_enabled_nodes() -> list[Command]:
-    """获取全部已登记的命令节点（内置 builtin: 与扩展 extension: 前缀）。"""
-    return list(extension_manager.command_manager.get_command_nodes().values())
+    """获取当前开启的指令。"""
+    return extension_manager.command_manager.get_enabled_commands()
 
 
 def get_node(name: str) -> Command | None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from enum import StrEnum
 from typing import TYPE_CHECKING, Generic, TypeVar, cast
 
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from .Runtime.Registries import ServiceRegistry
 
 CommandClassT = TypeVar('CommandClassT', bound='Command')
+CommandProvider = Callable[[Callable[[], dict[str, Command]]], Iterable[tuple[str, Command]]]
 ServiceClassT = TypeVar('ServiceClassT')
 RendererClassT = TypeVar('RendererClassT')
 ConfigModelT = TypeVar('ConfigModelT', bound=BaseModel)
@@ -112,6 +114,7 @@ class Extension(Generic[ConfigModelT]):
         """
         # 能力声明集合为实例私有，避免多个实例共享同一 list 导致互相污染
         self.commands: list = []
+        self.command_providers: list[CommandProvider] = []
         self.services: list = []
         self.renderers: list = []
         self._metadata: ExtensionMetadata | None = None
@@ -192,6 +195,11 @@ class Extension(Generic[ConfigModelT]):
         """实例装饰器：登记一个 Service 子类，返回该类。"""
         self.services.append(service_cls)
         return service_cls
+
+    def register_command_provider(self, provider: CommandProvider) -> CommandProvider:
+        """在静态声明提交后生成带稳定 ID 的指令，并提供当前指令的查询入口。"""
+        self.command_providers.append(provider)
+        return provider
 
     def register_renderer(self, renderer_cls: type[RendererClassT]) -> type[RendererClassT]:
         """实例装饰器：登记一个 BaseRenderer 子类，返回该类（保留类型信息）。"""

@@ -8,7 +8,10 @@ from pathlib import Path
 
 # ===== 配置文件 =====
 CONFIG_TOML_PATH = Path('Config.toml')
+COMMANDS_CONFIG_PATH = Path('Config') / 'Commands.toml'
 CUSTOM_COMMANDS_CONFIG_PATH = Path('Config') / 'CustomCommands.toml'
+CUSTOM_COMMANDS_SERVICE_NAME = 'custom_commands'
+CUSTOM_COMMAND_ID_PREFIX = 'custom:'
 GROUP_SERVER_CONFIG_PATH = Path('Config') / 'GroupServers.toml'
 ENV_PATH = Path('.env')
 PYPROJECT_PATH = Path('pyproject.toml')
@@ -34,8 +37,6 @@ DATA_DIR = Path('Data')
 STATISTICS_FILE = DATA_DIR / 'Statistics.json'
 
 # ===== 扩展系统约定 =====
-CUSTOM_COMMANDS_EXTENSION_ID = 'CustomCommands'
-CUSTOM_COMMANDS_SERVICE_NAME = 'custom_commands'
 EXTENSIONS_DIR = Path('Extensions')
 MANIFEST_FILE = 'Extension.toml'
 # 扩展启停记录（enabled 标志，重启生效）

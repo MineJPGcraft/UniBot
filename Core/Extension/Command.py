@@ -103,6 +103,10 @@ class Command(ABC):
         self._discover_subcommands()
         self.declare()
 
+    def is_enabled(self) -> bool:
+        """返回指令自身的启停状态。"""
+        return True
+
     # ===== 声明 =====
 
     def declare(self) -> None:

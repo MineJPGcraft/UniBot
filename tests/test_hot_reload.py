@@ -79,7 +79,9 @@ class TestCleanupMatchers:
             'Reload', ExtensionRecord(manifest, Path(), False, True, instance=extension)
         )
         command = _ReloadCommand()
-        dispatched = command_manager._route(Matcher(), command.image_handler, command.handler, command, 'Reload')
+        command_id = 'extension:Reload:greet'
+        command_manager.register_command(command, command_id, owner_id='Reload')
+        dispatched = command_manager._route(Matcher(), command, command_id, command)
         for state in (ExtensionState.loaded, ExtensionState.failed, ExtensionState.blocked, ExtensionState.disabled):
             extension.state = state
             assert asyncio.run(dispatched()) is None

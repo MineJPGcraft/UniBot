@@ -120,6 +120,7 @@ class ExtensionManager:
         """
         self.reset()
         self.loader.load()
+        self.command_manager.configuration.load()
 
     async def reload(self) -> ReloadResult:
         """
@@ -235,6 +236,7 @@ class ExtensionManager:
                 exception_logger.error(
                     f'Render engine setup failed, render engine will be negotiated at render time: {error}'
                 )
+        self.command_manager.configuration.start()
         logger.success('All extensions started.')
 
     def _resolve_startable(
@@ -279,6 +281,7 @@ class ExtensionManager:
 
     async def shutdown(self) -> None:
         """按逆拓扑顺序释放资源，单个扩展失败不阻止其它扩展关闭。"""
+        await self.command_manager.configuration.stop()
         for extension in reversed(self.loader.extensions):
             if extension.state is not ExtensionState.enabled:
                 continue

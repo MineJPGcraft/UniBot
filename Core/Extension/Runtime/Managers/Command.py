@@ -1,8 +1,7 @@
 """
 命令管理器（运行时）：校验命令树并构建 Alconna matcher。
 
-命令登记状态委托给 `Registries/Command.py` 容器，本管理器只负责
-校验、构建、路由与清理。命令基类与参数模型见 `../../Command.py`，
+命令登记状态由 CommandRegistry 持有，指令配置由 CommandConfiguration 持有。命令基类与参数模型见 `../../Command.py`，
 扩展作者无需接触本模块。
 """
 
@@ -18,6 +17,7 @@ from nonebot_plugin_alconna import on_alconna
 from nonebot_plugin_alconna.uniseg import Image, UniMessage
 
 from Core.Config import config
+from Core.Constants import COMMANDS_CONFIG_PATH
 from Core.Logging import exception_logger, logger
 from Core.Rules import command_group_rule
 from Core.Utils import turn_message_text
@@ -25,6 +25,7 @@ from Core.Utils import turn_message_text
 from ...Command import _NAME_PATTERN, UNSET, Command, Handler, SubCommand
 from ...Errors import CommandError, CommandFieldError
 from ...Extension import ExtensionState
+from ..Commands import CommandConfiguration
 from ..Registries import CommandRegistry, ExtensionRegistry
 
 
@@ -64,11 +65,14 @@ class CommandManager:
     command_id_separator = ':'
 
     def __init__(
-        self, registry: CommandRegistry | None = None, extensions: ExtensionRegistry | None = None
+        self,
+        registry: CommandRegistry | None = None,
+        extensions: ExtensionRegistry | None = None,
     ) -> None:
         # 注册容器由 ExtensionManager 创建后按引用传入；独立使用（测试）时自建
         self._registry = registry if registry is not None else CommandRegistry()
         self._extensions = extensions
+        self.configuration = CommandConfiguration(COMMANDS_CONFIG_PATH, self._registry)
         self._built = False
         self._matchers: list[Any] = []
 
@@ -98,14 +102,14 @@ class CommandManager:
         """返回全部已登记命令：稳定 command_id -> 命令实例。"""
         return self._registry.all()
 
-    def get_command_names(self, *, exclude_owner: str | None = None) -> set[str]:
-        """返回已登记的命令名称与别名。"""
-        return {
-            name
-            for command_id, command in self._registry.all().items()
-            if exclude_owner is None or self._registry.owner_of(command_id) != exclude_owner
-            for name in (command.name, *command.aliases)
-        }
+    def get_command_owner(self, command_id: str) -> str:
+        return self._registry.owner_of(command_id)
+
+    def is_enabled(self, command_id: str, command: Command) -> bool:
+        return self.configuration.is_enabled(command_id) and command.is_enabled()
+
+    def get_enabled_commands(self) -> list[Command]:
+        return [command for command_id, command in self._registry.all().items() if self.is_enabled(command_id, command)]
 
     # ----- 校验阶段 -----
 
@@ -167,13 +171,20 @@ class CommandManager:
             help_text=str(subcommand.description) if subcommand.description else None,
         )
 
-    def _build_matcher(self, command: Command, owner_id: str = '') -> None:
+    def _can_dispatch(self, command_id: str, command: Command) -> bool:
+        return command is self.get_command(command_id) and self.is_enabled(command_id, command)
+
+    def _build_matcher(self, command_id: str, command: Command) -> None:
         """
         为一个命令实例构建 Alconna matcher 并绑定 handler。
 
                 图像模式开启且命令声明了 image_handler 时，自动绑定图片处理器并直接
                 发送渲染结果；否则回退到文本 handler。
         """
+
+        async def command_is_enabled() -> bool:
+            return self._can_dispatch(command_id, command)
+
         subcommands = [self._build_subcommand(sub) for sub in command.subcommands]
         alconna = Alconna(
             command.name,
@@ -186,7 +197,7 @@ class CommandManager:
             alconna.meta.usage = str(command.usage)
         matcher = on_alconna(
             alconna,
-            rule=command_group_rule,
+            rule=command_group_rule & command_is_enabled,
             aliases=tuple(command.aliases) if command.aliases else None,
             block=True,
             priority=0,
@@ -198,20 +209,22 @@ class CommandManager:
         if source := _command_source(command):
             matcher._source = source
             alconna.meta.extra['matcher.source'] = source
-        matcher.assign('$main')(self._route(matcher, command.image_handler, command.handler, command, owner_id))
+        matcher.assign('$main')(self._route(matcher, command, command_id, command))
         # 递归注册子命令分派：叶子优先（后序遍历），父级子命令在嵌套子命令之后匹配，
         # 保证 `/bot superusers add 123` 命中 `add` 而非 `superusers`
         for subcommand in command.subcommands:
-            self._assign_subcommand(matcher, subcommand, subcommand.name, owner_id)
+            self._assign_subcommand(matcher, subcommand, subcommand.name, command_id, command)
         logger.debug(f'Command {command.name} built.')
 
-    def _assign_subcommand(self, matcher, subcommand: SubCommand[Any], path: str, owner_id: str = '') -> None:
+    def _assign_subcommand(
+        self, matcher, subcommand: SubCommand[Any], path: str, command_id: str, root: Command
+    ) -> None:
         """递归注册子命令分派处理器，路径用点路径（如 `superusers.add`）。"""
         for nested in subcommand.subcommands:
-            self._assign_subcommand(matcher, nested, f'{path}.{nested.name}', owner_id)
-        matcher.assign(path)(self._route(matcher, subcommand.image_handler, subcommand.handler, subcommand, owner_id))
+            self._assign_subcommand(matcher, nested, f'{path}.{nested.name}', command_id, root)
+        matcher.assign(path)(self._route(matcher, subcommand, command_id, root))
 
-    def _route(self, matcher, image_handler, handler: Handler, command: Command, owner_id: str = '') -> Handler:
+    def _route(self, matcher, command: Command, command_id: str, root: Command) -> Handler:
         """
         绑定处理器并统一处理返回值。
 
@@ -225,10 +238,13 @@ class CommandManager:
                 （如 Uninfo、Match）照常由 nonebot 注入。
         """
         has_image_handler = type(command).image_handler is not Command.image_handler
-        target = image_handler if config.image.mode and has_image_handler else handler
+        target = command.image_handler if config.image.mode and has_image_handler else command.handler
+        owner_id = self.get_command_owner(command_id)
 
         @wraps(target)
         async def dispatched(*args, **kwargs):
+            if not self._can_dispatch(command_id, root):
+                return None
             if self._extensions is not None and owner_id:
                 record = self._extensions.records.get(owner_id)
                 if record is None or record.state is not ExtensionState.enabled:
@@ -274,6 +290,7 @@ class CommandManager:
         """清空全部已登记命令与构建状态（测试隔离与热重载使用）。"""
         self._remove_matchers()
         self._registry.clear()
+        self.configuration.reset()
 
     def build(self) -> list:
         """校验全部命令并构建 matcher，任一失败则整体失败。"""
@@ -282,7 +299,7 @@ class CommandManager:
         self.validate()
         try:
             for command_id, command in self._registry.all().items():
-                self._build_matcher(command, self._registry.owner_of(command_id))
+                self._build_matcher(command_id, command)
         except BaseException:
             self._remove_matchers()
             raise

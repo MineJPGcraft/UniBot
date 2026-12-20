@@ -1,4 +1,4 @@
-"""自定义指令的配置与快照模型。"""
+"""自定义指令定义与配置快照。"""
 
 from string import Formatter
 from typing import Literal

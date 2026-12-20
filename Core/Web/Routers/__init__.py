@@ -8,6 +8,7 @@
 from fastapi import APIRouter
 
 from .Auth import router as auth_router
+from .Commands import router as commands_router
 from .Config import router as config_router
 from .Connectors.QQBot import router as qqbot_router
 from .Extensions import router as extensions_router
@@ -26,6 +27,7 @@ api_router.include_router(auth_router)
 api_router.include_router(users_router)
 api_router.include_router(status_router)
 api_router.include_router(config_router)
+api_router.include_router(commands_router)
 api_router.include_router(servers_router)
 api_router.include_router(statistics_router)
 api_router.include_router(players_router)

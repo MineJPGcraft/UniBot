@@ -129,9 +129,23 @@ class ExtensionLoader:
         order = self._topological_sort()
         self.load_order = order
         self._import_and_load(order)
+        self._commit_provided_commands()
         # 扩展目录在加载期不写依赖声明：安装/卸载扩展时由任务中心统一走 uv 同步，
         # 此处仅聚合当前声明（避免加载流程内触发耗时命令阻塞启动）
         return self.extensions
+
+    def _commit_provided_commands(self) -> None:
+        """静态命令全部登记后，按扩展归属提交动态生成的命令。"""
+        for extension in self.extensions:
+            if not extension.command_providers:
+                continue
+            try:
+                with self._registries.transaction():
+                    for provider in extension.command_providers:
+                        for command_id, command in provider(self._command_manager.get_command_nodes):
+                            self._command_manager.register_command(command, command_id, owner_id=extension.id)
+            except Exception as error:
+                extension.mark_failed(f'动态指令登记失败：{error}')
 
     # ===== 发现 =====
     def _discover(self) -> None:

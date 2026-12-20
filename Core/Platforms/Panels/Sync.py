@@ -39,9 +39,9 @@ PANEL_SCOPES = ('c2c', 'group', 'channel', 'dm')
 def _build_panel_items() -> list[dict]:
     """从命令注册表构建面板元素列表，超出面板上限时截断并告警。"""
     items: list[dict] = []
-    for command in extension_manager.command_manager.get_command_nodes().values():
+    for command in extension_manager.command_manager.get_enabled_commands():
         name = command.name[:MAX_ITEM_NAME_LENGTH]
-        desc = (command.description or '')[:MAX_ITEM_DESC_LENGTH]
+        desc = str(command.description or '')[:MAX_ITEM_DESC_LENGTH]
         items.append({'type': 'command', 'name': name, 'desc': desc})
         if len(items) >= MAX_ITEMS_PER_PANEL - 1:
             break
