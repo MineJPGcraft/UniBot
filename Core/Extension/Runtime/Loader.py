@@ -40,7 +40,7 @@ from ..Storage import (
     ExtensionDataStore,
 )
 from ..TemplateConfig import build_template_config_model
-from .Dependencies import is_extension_enabled, load_enabled_config
+from .Configure import Configure
 from .Managers.Command import CommandManager
 from .Managers.Renderer import RendererManager
 from .Registries import ExtensionRecord, ExtensionRegistries
@@ -71,7 +71,7 @@ class ExtensionLoader:
         # 已登记的内置命令类，用于判定扩展是否覆盖内置命令
         self._builtin_command_classes: set[type] = set()
         # 启停配置缓存（load 开头重置，避免重复读文件）
-        self._enabled_config: dict | None = None
+        self._disabled_extensions: frozenset[str] | None = None
 
     def reset(self) -> None:
         """清空发现与加载状态（配合 ExtensionManager.reset 使用）。"""
@@ -80,7 +80,7 @@ class ExtensionLoader:
         self.load_order.clear()
         self.failures.clear()
         self._builtin_command_classes.clear()
-        self._enabled_config = None
+        self._disabled_extensions = None
 
     def check_syntax(self) -> list[str]:
         """对所有扩展源码做语法预检，返回语法错误的文件路径列表（空表示全部通过）。"""
@@ -235,9 +235,9 @@ class ExtensionLoader:
     def _read_enabled(self, extension_id: str) -> bool:
         """读取 Config/Extensions.toml 中扩展的启停标志，缺失时默认启用。"""
         # 缓存解析结果，发现阶段多次调用时只读一次文件
-        if self._enabled_config is None:
-            self._enabled_config = load_enabled_config()
-        return is_extension_enabled(self._enabled_config, extension_id)
+        if self._disabled_extensions is None:
+            self._disabled_extensions = Configure.read_disabled_extensions()
+        return extension_id not in self._disabled_extensions
 
     # ===== 校验 =====
 

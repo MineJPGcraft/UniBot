@@ -16,17 +16,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
-import tomlkit
-
 from Core.Config import config
-from Core.Constants import CONFIG_EXTENSIONS_FILE
-from Core.Files import atomic_write
 from Core.Logging import exception_logger, logger
 
 from ..Errors import LoadError
 from ..Extension import Extension, ExtensionState
 from ..Manifest import _CODE_TYPES
 from ..Renderer import BaseRenderer, TemplateRegistration
+from .Configure import Configure
 from .Loader import ExtensionLoader
 from .Managers import CommandManager, RendererManager, ServiceManager
 from .Registries import ExtensionRecord, ExtensionRegistries
@@ -49,7 +46,10 @@ class ExtensionManager:
         # 注册容器与加载状态必须实例私有，避免多实例共享与热重载脏状态
         self._registries = ExtensionRegistries()
         self.service_manager = ServiceManager(self._registries.services)
-        self.command_manager = CommandManager(self._registries.commands, self._registries.extensions)
+        self.configure = Configure()
+        self.command_manager = CommandManager(
+            self._registries.commands, self._registries.extensions, configure=self.configure
+        )
         self.renderer_manager = RendererManager(
             self._registries.renderers,
             self._registries.templates,
@@ -106,6 +106,7 @@ class ExtensionManager:
         self._registries.services.clear()
         self.service_manager.clear()
         self.command_manager.clear()
+        self.configure.reset_commands()
         self.renderer_manager.reset()
         self.loader.reset()
 
@@ -120,7 +121,7 @@ class ExtensionManager:
         """
         self.reset()
         self.loader.load()
-        self.command_manager.configuration.load()
+        self.configure.load_commands()
 
     async def reload(self) -> ReloadResult:
         """
@@ -236,7 +237,7 @@ class ExtensionManager:
                 exception_logger.error(
                     f'Render engine setup failed, render engine will be negotiated at render time: {error}'
                 )
-        self.command_manager.configuration.start()
+        self.configure.start_command_writes()
         logger.success('All extensions started.')
 
     def _resolve_startable(
@@ -281,7 +282,7 @@ class ExtensionManager:
 
     async def shutdown(self) -> None:
         """按逆拓扑顺序释放资源，单个扩展失败不阻止其它扩展关闭。"""
-        await self.command_manager.configuration.stop()
+        await self.configure.stop_command_writes()
         for extension in reversed(self.loader.extensions):
             if extension.state is not ExtensionState.enabled:
                 continue
@@ -337,18 +338,7 @@ class ExtensionManager:
 
     def set_enabled(self, extension_id: str, enabled: bool) -> None:
         """设置扩展启停状态（写入 Config/Extensions.toml，重启生效）。"""
-        config_path = CONFIG_EXTENSIONS_FILE
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        data: dict = {}
-        if config_path.exists():
-            try:
-                data = tomlkit.parse(config_path.read_text('Utf-8'))
-            except Exception:
-                data = {}
-        extension_config = dict(data.get(extension_id, {}))
-        extension_config['enabled'] = enabled
-        data[extension_id] = extension_config
-        atomic_write(config_path, tomlkit.dumps(data))
+        self.configure.set_extension_enabled(extension_id, enabled)
         logger.info(
             f'Extension <blue>{extension_id}</blue> set to {"enabled" if enabled else "disabled"}, '
             'takes effect after restart.'

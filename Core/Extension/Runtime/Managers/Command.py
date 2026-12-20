@@ -1,7 +1,7 @@
 """
 命令管理器（运行时）：校验命令树并构建 Alconna matcher。
 
-命令登记状态由 CommandRegistry 持有，指令配置由 CommandConfiguration 持有。命令基类与参数模型见 `../../Command.py`，
+命令登记状态由 CommandRegistry 持有，指令配置由 Configure 持有。命令基类与参数模型见 `../../Command.py`，
 扩展作者无需接触本模块。
 """
 
@@ -17,7 +17,6 @@ from nonebot_plugin_alconna import on_alconna
 from nonebot_plugin_alconna.uniseg import Image, UniMessage
 
 from Core.Config import config
-from Core.Constants import COMMANDS_CONFIG_PATH
 from Core.Logging import exception_logger, logger
 from Core.Rules import command_group_rule
 from Core.Utils import turn_message_text
@@ -25,7 +24,7 @@ from Core.Utils import turn_message_text
 from ...Command import _NAME_PATTERN, UNSET, Command, Handler, SubCommand
 from ...Errors import CommandError, CommandFieldError
 from ...Extension import ExtensionState
-from ..Commands import CommandConfiguration
+from ..Configure import Configure
 from ..Registries import CommandRegistry, ExtensionRegistry
 
 
@@ -68,11 +67,13 @@ class CommandManager:
         self,
         registry: CommandRegistry | None = None,
         extensions: ExtensionRegistry | None = None,
+        *,
+        configure: Configure | None = None,
     ) -> None:
         # 注册容器由 ExtensionManager 创建后按引用传入；独立使用（测试）时自建
         self._registry = registry if registry is not None else CommandRegistry()
         self._extensions = extensions
-        self.configuration = CommandConfiguration(COMMANDS_CONFIG_PATH, self._registry)
+        self._configure = configure if configure is not None else Configure()
         self._built = False
         self._matchers: list[Any] = []
 
@@ -106,7 +107,13 @@ class CommandManager:
         return self._registry.owner_of(command_id)
 
     def is_enabled(self, command_id: str, command: Command) -> bool:
-        return self.configuration.is_enabled(command_id) and command.is_enabled()
+        return self._configure.is_command_enabled(command_id) and command.is_enabled()
+
+    async def set_enabled(self, command_id: str, enabled: bool) -> bool | None:
+        """保存已注册指令的全局开关。"""
+        if command_id not in self._registry:
+            raise KeyError(command_id)
+        return await self._configure.set_command_enabled(command_id, enabled)
 
     def get_enabled_commands(self) -> list[Command]:
         return [command for command_id, command in self._registry.all().items() if self.is_enabled(command_id, command)]
@@ -290,7 +297,6 @@ class CommandManager:
         """清空全部已登记命令与构建状态（测试隔离与热重载使用）。"""
         self._remove_matchers()
         self._registry.clear()
-        self.configuration.reset()
 
     def build(self) -> list:
         """校验全部命令并构建 matcher，任一失败则整体失败。"""

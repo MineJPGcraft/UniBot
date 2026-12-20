@@ -38,7 +38,6 @@ def load_custom_command_service(monkeypatch):
         loader._discover_single_file(path, builtin=True)
 
     monkeypatch.setattr(loader, '_discover', discover)
-    monkeypatch.setattr(loader, '_read_enabled', lambda _: True)
 
     def load_service(server_service=None):
         asyncio.run(extension_manager.shutdown())
@@ -372,8 +371,8 @@ def test_registered_command_toggle_applies_before_parsing_and_persists(
     assert manager.is_enabled('custom:online', custom)
 
 
-def test_disabled_custom_service_leaves_registered_commands_editable(load_custom_command_service, monkeypatch):
-    monkeypatch.setattr(extension_manager.loader, '_read_enabled', lambda _: False)
+def test_disabled_custom_service_leaves_registered_commands_editable(load_custom_command_service):
+    extension_manager.set_enabled('CustomCommands', False)
     assert load_custom_command_service() is None
 
     manager = extension_manager.command_manager

@@ -231,7 +231,7 @@ def greet_extension_dir(tmp_path, monkeypatch):
 
 
 class TestReloadCycle:
-    def test_reload_keeps_disabled_extension_and_its_dependents_blocked(self, greet_extension_dir, tmp_path, monkeypatch):
+    def test_reload_keeps_disabled_extension_and_its_dependents_blocked(self, greet_extension_dir):
         (greet_extension_dir / 'Base.py').write_text(_GREET_V1.replace('Greet', 'Base'), encoding='Utf-8')
         dependent_dir = greet_extension_dir / 'Dependent'
         dependent_dir.mkdir()
@@ -256,11 +256,11 @@ extension = Extension(id="Dependent", name="Dependent", version="1.0.0", types=(
 """,
             encoding='Utf-8',
         )
-        from Core.Extension.Runtime import Dependencies
-
-        config_file = tmp_path / 'Extensions.toml'
-        monkeypatch.setattr(Dependencies, 'CONFIG_EXTENSIONS_FILE', config_file)
-        config_file.write_text('[Base]\nenabled = false\n', encoding='Utf-8')
+        extension_manager.load()
+        command_manager.build()
+        asyncio.run(extension_manager.start())
+        extension_manager.set_enabled('Base', False)
+        assert extension_manager.records['Base'].state is ExtensionState.enabled
         result = asyncio.run(extension_manager.reload())
 
         assert result.success is True

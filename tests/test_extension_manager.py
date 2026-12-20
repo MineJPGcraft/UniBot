@@ -325,22 +325,15 @@ class TestLifecycle:
 
 
 class TestSetEnabled:
-    def test_set_enabled_writes_config_file(self, tmp_path, monkeypatch):
-        import Core.Extension.Runtime.Manager as ext_mod
-
-        # 将 Extension 模块内的 CONFIG_EXTENSIONS_FILE 常量指向临时目录
+    def test_set_enabled_writes_config_file(self, tmp_path):
         config_file = tmp_path / 'Extensions.toml'
-        monkeypatch.setattr(ext_mod, 'CONFIG_EXTENSIONS_FILE', config_file)
         extension_manager.set_enabled('WeatherExt', True)
         assert config_file.exists()
         data = tomlkit.parse(config_file.read_text('Utf-8'))
         assert data['WeatherExt']['enabled'] is True
 
-    def test_set_enabled_merges_multiple_extensions(self, tmp_path, monkeypatch):
-        import Core.Extension.Runtime.Manager as ext_mod
-
+    def test_set_enabled_merges_multiple_extensions(self, tmp_path):
         config_file = tmp_path / 'Extensions.toml'
-        monkeypatch.setattr(ext_mod, 'CONFIG_EXTENSIONS_FILE', config_file)
         extension_manager.set_enabled('WeatherExt', True)
         extension_manager.set_enabled('List', False)
         data = tomlkit.parse(config_file.read_text('Utf-8'))

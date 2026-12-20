@@ -15,6 +15,7 @@
 import textwrap
 from pathlib import Path
 
+from Core import Constants
 from Core.Extension.Runtime import Dependencies
 
 
@@ -81,7 +82,7 @@ def _write_config_toml(root: Path, *, telemetry_enabled: bool) -> None:
 def _setup(tmp_path: Path, monkeypatch) -> None:
     """把 Dependencies 模块的路径常量指向临时目录。"""
     monkeypatch.setattr(Dependencies, 'EXTENSIONS_DIR', tmp_path / 'Extensions')
-    monkeypatch.setattr(Dependencies, 'CONFIG_EXTENSIONS_FILE', tmp_path / 'Config' / 'Extensions.toml')
+    monkeypatch.setattr(Constants, 'CONFIG_EXTENSIONS_FILE', tmp_path / 'Config' / 'Extensions.toml')
     monkeypatch.setattr(Dependencies, 'CONFIG_TOML_PATH', tmp_path / 'Config.toml')
     monkeypatch.setattr(Dependencies, 'PYPROJECT_PATH', tmp_path / 'pyproject.toml')
 

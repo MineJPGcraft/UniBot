@@ -16,13 +16,15 @@ from __future__ import annotations
 import asyncio
 import tempfile
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from pathlib import Path
 
 import tomlkit
 
-from Core.Constants import CONFIG_EXTENSIONS_FILE, CONFIG_TOML_PATH, EXTENSIONS_DIR, MANIFEST_FILE, PYPROJECT_PATH
+from Core.Constants import CONFIG_TOML_PATH, EXTENSIONS_DIR, MANIFEST_FILE, PYPROJECT_PATH
 from Core.Logging import logger
+
+from .Configure import Configure
 
 # 收集所有扩展依赖的 optional-dependencies 组名（框架独占维护，勿手动编辑）
 EXTENSIONS_EXTRA = 'extensions'
@@ -36,25 +38,6 @@ UV_COMMAND_TIMEOUT = 900
 
 # 逐行日志回调（任务中心注入；缺省只写应用日志）
 LogSink = Callable[[str], None]
-
-
-def load_enabled_config() -> dict:
-    """读取扩展启停配置文件，缺失或损坏时返回空 dict（视为全部启用）。"""
-    try:
-        return tomlkit.parse(CONFIG_EXTENSIONS_FILE.read_text('Utf-8'))
-    except Exception as error:
-        logger.warning(f'Failed to read extension enable/disable config: {error}, defaulting to all enabled.')
-        return {}
-
-
-def is_extension_enabled(enabled_config: Mapping, extension_id: str) -> bool:
-    """从启停配置中读取单个扩展的启用标志，缺失时默认启用。"""
-    return bool(enabled_config.get(extension_id, {}).get('enabled', True))
-
-
-def _is_enabled(extension_id: str) -> bool:
-    """读取 Config/Extensions.toml 中扩展的启停标志，缺失时默认启用。"""
-    return is_extension_enabled(load_enabled_config(), extension_id)
 
 
 def _read_extension_dependencies(manifest_path: Path) -> list[str]:
@@ -72,13 +55,13 @@ def collect_extension_dependencies() -> list[str]:
     """扫描 Extensions/ 下所有**已启用**扩展目录，聚合去重所有 Python 依赖。"""
     if not EXTENSIONS_DIR.exists():
         return []
+    disabled_extensions = Configure.read_disabled_extensions()
     collected: list[str] = []
     seen: set[str] = set()
     for entry in EXTENSIONS_DIR.iterdir():
         if not entry.is_dir() or entry.name.startswith(('.', '_')):
             continue
-        # 未启用的扩展不参与依赖收集（其已写入的依赖也不会被移除）
-        if not _is_enabled(entry.name):
+        if entry.name in disabled_extensions:
             continue
         manifest_path = entry / MANIFEST_FILE
         if not manifest_path.exists():

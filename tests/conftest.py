@@ -34,7 +34,8 @@ def _isolate_extension_manager(tmp_path, monkeypatch):
     from Core.Extension import extension_manager
 
     monkeypatch.setattr(Constants, 'CUSTOM_COMMANDS_CONFIG_PATH', tmp_path / 'CustomCommands.toml')
-    monkeypatch.setattr(extension_manager.command_manager.configuration, 'path', tmp_path / 'Commands.toml')
+    monkeypatch.setattr(Constants, 'CONFIG_EXTENSIONS_FILE', tmp_path / 'Extensions.toml')
+    monkeypatch.setattr(Constants, 'COMMANDS_CONFIG_PATH', tmp_path / 'Commands.toml')
     extension_manager.reset()
     yield
     extension_manager.reset()

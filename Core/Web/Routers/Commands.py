@@ -36,6 +36,7 @@ def _get_custom_command_service() -> 'CustomCommandService | None':
 @router.get('', summary='获取已注册指令')
 async def get_commands() -> dict:
     manager = extension_manager.command_manager
+    configure = extension_manager.configure
     service = _get_custom_command_service()
     records = extension_manager.records
     commands = []
@@ -57,12 +58,12 @@ async def get_commands() -> dict:
                     service is not None and service.running and service.get_custom_command(command.name) is not None
                 )
                 if custom
-                else not manager.configuration.load_failed,
+                else not configure.commands_load_failed,
             }
         )
     return {
         'code': 0,
-        'data': {'commands': commands, 'load_failed': manager.configuration.load_failed},
+        'data': {'commands': commands, 'load_failed': configure.commands_load_failed},
         'message': 'ok',
     }
 
@@ -70,15 +71,15 @@ async def get_commands() -> dict:
 @router.patch('/{command_id}', summary='启停单条已注册指令')
 async def update_command_status(command_id: str, body: CommandStatusUpdate) -> dict:
     manager = extension_manager.command_manager
-    command = manager.get_command(command_id)
-    if command is None:
-        raise HTTPException(404, text('commands.not_found'))
     try:
         if command_id.startswith(CUSTOM_COMMAND_ID_PREFIX):
+            command = manager.get_command(command_id)
+            if command is None:
+                raise HTTPException(404, text('commands.not_found'))
             service = _get_custom_command_service()
             enabled = await service.set_enabled(command.name, body.enabled) if service is not None else None
         else:
-            enabled = await manager.configuration.set_enabled(command_id, body.enabled)
+            enabled = await manager.set_enabled(command_id, body.enabled)
     except KeyError as error:
         raise HTTPException(404, text('commands.not_found')) from error
     except StorageError as error:
