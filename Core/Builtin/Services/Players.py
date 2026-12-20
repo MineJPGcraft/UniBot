@@ -6,8 +6,9 @@ WebUI API 通过 `extension.api.get(PlayerService)`（或全局注册名 `player
 数据经内置扩展的目录式存储直接落盘为 `Data/Players.json`。
 """
 
-from typing import Any, TypedDict, override
+from typing import Any, override
 
+from Core.Builtin.Models.Players import PlayerData
 from Core.Config import config
 from Core.Extension import Extension, Service
 from Core.I18n import i18n_deferred
@@ -20,13 +21,6 @@ extension = Extension(id='Players', name=i18n_deferred('builtin.players.name'), 
 # 玩家绑定数据文件名（位于 Data 根目录）
 DATA_FILE = 'Players.json'
 DEFAULT_ACCOUNT_PLATFORM = 'qq_api'
-
-
-class PlayerData(TypedDict):
-    """玩家绑定数据持久化结构。"""
-
-    accounts: dict[str, int]
-    players: list[list[str]]
 
 
 @extension.register_service
@@ -119,7 +113,8 @@ class PlayerService(Service):
     def _save(self, accounts: dict[str, int], players: list[list[str]]) -> None:
         """原子保存绑定数据，并在成功后更新内存缓存。"""
         store = extension.data
-        store.write_json(DATA_FILE, {'accounts': accounts, 'players': players})
+        data: PlayerData = {'accounts': accounts, 'players': players}
+        store.write_json(DATA_FILE, data)
         self._accounts = accounts
         self._players = players
 

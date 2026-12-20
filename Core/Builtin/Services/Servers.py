@@ -10,6 +10,7 @@ from nonebot.adapters.minecraft import Adapter as MCAdapter
 from nonebot.adapters.minecraft import Bot
 from nonebot.adapters.minecraft.message import Message
 
+from Core.Builtin.Models.Servers import ServerStatus
 from Core.Extension import Extension, Service
 from Core.I18n import i18n_deferred
 from Core.Logging import logger
@@ -87,7 +88,7 @@ class ServerService(Service):
             return None
         return strip_minecraft_color(result) if result else ''
 
-    async def get_status(self, server: Bot) -> dict:
+    async def get_status(self, server: Bot) -> ServerStatus:
         """获取 Minecraft 服务器状态。"""
         try:
             status = await server.get_status()

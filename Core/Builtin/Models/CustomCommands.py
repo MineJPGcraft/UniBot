@@ -1,4 +1,4 @@
-"""自定义指令的配置模型，供扩展服务和 WebUI 共用。"""
+"""自定义指令的配置与快照模型。"""
 
 from string import Formatter
 from typing import Literal

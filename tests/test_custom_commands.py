@@ -12,9 +12,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from Core.Builtin.Commands.Help import HelpCommand
+from Core.Builtin.Models.CustomCommands import CustomCommand, CustomCommandSettings
 from Core.Config import config
 from Core.Constants import CUSTOM_COMMANDS_EXTENSION_ID, CUSTOM_COMMANDS_SERVICE_NAME
-from Core.CustomCommands import CustomCommand, CustomCommandSettings
 from Core.Extension import Command, CommandError, StorageError, extension_manager
 from Core.I18n import text
 from Core.Web.Routers.Auth import get_current_user

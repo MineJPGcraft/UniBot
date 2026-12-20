@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, cast, override
 from nonebot.adapters.minecraft import Bot
 from nonebot_plugin_uninfo import Uninfo
 
+from Core.Builtin.Models.CustomCommands import CustomCommand, CustomCommandSettings, CustomCommandSnapshot
 from Core.Config import config, is_minecraft_command_allowed
 from Core.Constants import CUSTOM_COMMANDS_CONFIG_PATH, CUSTOM_COMMANDS_EXTENSION_ID, CUSTOM_COMMANDS_SERVICE_NAME
-from Core.CustomCommands import CustomCommand, CustomCommandSettings, CustomCommandSnapshot
 from Core.Extension import (
     Command,
     CommandError,

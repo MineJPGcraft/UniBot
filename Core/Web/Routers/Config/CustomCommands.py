@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING, cast
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
+from Core.Builtin.Models.CustomCommands import CustomCommandSettings
 from Core.Constants import CUSTOM_COMMANDS_SERVICE_NAME, UserRole
-from Core.CustomCommands import CustomCommandSettings
 from Core.Extension import CommandError, StorageError, extension_manager
 from Core.Logging import logger
 from Core.Managers.GroupServers import group_server_manager
