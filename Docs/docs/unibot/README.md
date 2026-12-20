@@ -98,7 +98,7 @@ UniBot/
 │   ├── Config.py          # 配置模型
 │   ├── Network.py         # 网络工具
 │   └── ...
-└── WebUi/                 # Vue 3 管理面板前端（git 子模块：MineJPGcraft/UniBot.WebUi）
+└── WebUi/                 # Vue 3 管理面板前端
 ```
 
 ## 启动方式

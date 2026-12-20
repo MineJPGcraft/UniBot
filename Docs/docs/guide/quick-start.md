@@ -95,7 +95,7 @@ WebUI 的完整功能介绍（各页面详解、配置中心、日志查看、�
 ### 手动安装（可选）
 
 ```bash
-# 克隆项目（含 WebUi 子模块）并创建虚拟环境
+# 克隆项目并创建虚拟环境
 git clone --recurse-submodules https://github.com/MineJPGcraft/UniBot
 cd UniBot
 

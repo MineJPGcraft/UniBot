@@ -87,7 +87,7 @@ A full introduction to WebUI's features (detailed page explanations, Config Cent
 ### Manual Installation (Optional)
 
 ```bash
-# Clone the project (including the WebUi submodule) and create a virtual environment
+# Clone the project and create a virtual environment
 git clone --recurse-submodules https://github.com/MineJPGcraft/UniBot
 cd UniBot
 

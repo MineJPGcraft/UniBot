@@ -98,7 +98,7 @@ UniBot/
 │   ├── Config.py          # Config models
 │   ├── Network.py         # Network utilities
 │   └── ...
-└── WebUi/                 # Vue 3 admin panel frontend (git submodule: MineJPGcraft/UniBot.WebUi)
+└── WebUi/                 # Vue 3 admin panel frontend
 ```
 
 ## Startup

@@ -36,7 +36,7 @@ description: UniBot 内置 WebUI 管理面板使用指南：可视化配置环�
 WebUI 是 UniBot 的**内置功能**，随机器人常驻开启，无需安装额外依赖或修改配置：
 
 - 后端依赖（`psutil` / `PyJWT` / `bcrypt` / `cryptography` / `qrcode`）已并入主依赖组，`uv sync` 即可。
-- 前端源码位于 `WebUi/` 子模块（独立仓库 `MineJPGcraft/UniBot.WebUi`）。发布包把构建产物
+- 前端源码位于 `WebUi/` 子模块。发布包把构建产物
   **直放** `WebUi/` 下（`index.html` + `assets/`，不套一层 `dist/`）；自行从源码部署时先执行
   `git submodule update --init --recursive`，再在 `WebUi/` 执行 `bun install && bun run build`，
   产物输出到 `WebUi/dist/`。两种布局后端都能自动识别。

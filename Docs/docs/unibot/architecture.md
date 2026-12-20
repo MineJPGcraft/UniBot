@@ -65,7 +65,7 @@ UniBot
 │   ├── Html2Pic/                 # 渲染引擎扩展（随官方市场分发）
 │   ├── Default/                  # 默认模板 + 资源组合包
 │   └── ...
-└── WebUi/                        # Vue 3 管理面板前端（git 子模块：MineJPGcraft/UniBot.WebUi）
+└── WebUi/                        # Vue 3 管理面板前端
     ├── src/
     │   ├── views/                # 各功能页面
     │   ├── stores/               # Pinia 状态管理
