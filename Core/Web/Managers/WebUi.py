@@ -60,9 +60,10 @@ assets_missing_template = """
 class WebUiManager:
     """WebUI 管理面板：负责 API 路由挂载与前端构建产物的静态文件挂载。
 
-    WebUI 是核心内置功能，不再提供启停开关；前端源码随核心仓库分发
-    （`WebUi/`），构建产物由 `bun run build` 生成。发布包把产物直放 `WebUi/`，
-    本地构建则在 `WebUi/dist/`，两者都能被自动识别。
+    WebUI 是核心内置功能，不再提供启停开关；前端源码由独立仓库
+    `MineJPGcraft/UniBot.WebUi` 作为子模块提供（`WebUi/`），构建产物由
+    `bun run build` 生成。发布包把产物直放 `WebUi/`，本地构建则在
+    `WebUi/dist/`，两者都能被自动识别。
     """
 
     app: FastAPI | None = None

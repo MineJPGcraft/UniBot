@@ -3,7 +3,7 @@ name: CI
 # 持续集成：推送到 main 或提交 PR 时自动运行质量检查
 #   - Python 静态检查（ruff）与编译检查（compileall）
 #   - 全量单元测试（pytest）
-#   - 前端质量门禁（WebUi/：语言包 / i18n 引用 / 格式 / 单元测试 / 构建）
+#   - 前端质量门禁（WebUi 子模块：语言包 / i18n 引用 / 格式 / 单元测试 / 构建）
 #   - 文档构建（VuePress，Docs/ 走 npm，勿用 bun）
 #
 # 也可通过 Actions 页面的「Run workflow」手动触发验证改动。
@@ -35,6 +35,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: recursive
 
       - name: Detect changes
         id: filter
@@ -44,9 +45,11 @@ jobs:
             # 仅 Docs/ 下内容变化才触发文档构建
             docs:
               - 'Docs/**'
-            # 仅 WebUi/ 下内容变化才触发前端质量门禁
+            # 仅 WebUi 子模块变化才触发前端质量门禁
             webui:
+              - 'WebUi'
               - 'WebUi/**'
+              - '.gitmodules'
 
   lint-and-test:
     name: Lint & Test (Python)
@@ -54,6 +57,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6
@@ -83,12 +88,14 @@ jobs:
   build-webui:
     name: Lint & Test (WebUI)
     needs: changes
-    # 只在 WebUi/ 内容变更时运行前端质量门禁
+    # 只在 WebUi 子模块内容变更时运行前端质量门禁
     if: needs.changes.outputs.webui == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

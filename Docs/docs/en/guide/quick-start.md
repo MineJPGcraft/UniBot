@@ -87,8 +87,8 @@ A full introduction to WebUI's features (detailed page explanations, Config Cent
 ### Manual Installation (Optional)
 
 ```bash
-# Clone the project and create a virtual environment
-git clone https://github.com/MineJPGcraft/UniBot
+# Clone the project (including the WebUi submodule) and create a virtual environment
+git clone --recurse-submodules https://github.com/MineJPGcraft/UniBot
 cd UniBot
 
 # Install dependencies (WebUI dependencies are part of the main set)
@@ -110,7 +110,7 @@ UniBot will start running in the background
 ### Docker Compose Installation
 After installing Docker and Compose, run
 ```bash
-git clone https://github.com/MineJPGcraft/UniBot
+git clone --recurse-submodules https://github.com/MineJPGcraft/UniBot
 cd UniBot
 docker compose up -d
 ```

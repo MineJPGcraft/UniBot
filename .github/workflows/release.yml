@@ -18,13 +18,15 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      # 前端源码随核心仓库分发，发布包需要内置构建产物（直放 WebUi/ 下，不套 dist）
+      # 前端源码由 WebUi 子模块提供，发布包需要内置构建产物（直放 WebUi/ 下，不套 dist）
       - name: Build WebUI
         working-directory: WebUi
         run: |

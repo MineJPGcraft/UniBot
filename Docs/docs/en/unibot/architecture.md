@@ -65,7 +65,7 @@ UniBot
 │   ├── Html2Pic/                 # Rendering engine extension (distributed via official marketplace)
 │   ├── Default/                  # Default template + resources combined package
 │   └── ...
-└── WebUi/                        # Vue 3 admin panel frontend
+└── WebUi/                        # Vue 3 admin panel frontend (git submodule: MineJPGcraft/UniBot.WebUi)
     ├── src/
     │   ├── views/                # Feature pages
     │   ├── stores/               # Pinia state management

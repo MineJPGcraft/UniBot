@@ -35,10 +35,12 @@ It provides **visual configuration, real-time monitoring, server / player manage
 WebUI is a **built-in feature** of UniBot and is always enabled with the bot; no extra dependencies or config changes are needed:
 
 - Backend dependencies (`psutil` / `PyJWT` / `bcrypt` / `cryptography` / `qrcode`) are part of the main dependency set, so `uv sync` is all you need.
-- Frontend sources live in the repo's `WebUi/` directory. Release packages place the
-  build output **directly** under `WebUi/` (`index.html` + `assets/`, without an extra
-  `dist/` level); when deploying from source, run `bun install && bun run build` in
-  `WebUi/`, which outputs to `WebUi/dist/`. The backend detects either layout.
+- Frontend sources live in the `WebUi/` submodule (standalone repository
+  `MineJPGcraft/UniBot.WebUi`). Release packages place the build output **directly**
+  under `WebUi/` (`index.html` + `assets/`, without an extra `dist/` level); when
+  deploying from source, run `git submodule update --init --recursive`, then run
+  `bun install && bun run build` in `WebUi/`, which outputs to `WebUi/dist/`. The
+  backend detects either layout.
 
 ### Startup and Access
 
@@ -186,7 +188,7 @@ View the current account info and change your own password.
 ### WebUI Shows 404 / Fails to Load
 
 1. Confirm that `uv sync` has been run, and that the access path is `/webui` with the correct port (default `8000`).
-2. If deploying from source (not a release package), confirm that `bun install && bun run build` was run in `WebUi/` to produce `WebUi/dist`.
+2. If deploying from source (not a release package), confirm that `git submodule update --init --recursive` was run and that `bun install && bun run build` was run in `WebUi/` to produce `WebUi/dist`.
 3. Check the bot logs and confirm whether the WebUI static files were mounted successfully.
 
 ### Frontend Changes Do Not Show Up

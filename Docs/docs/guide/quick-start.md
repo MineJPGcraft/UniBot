@@ -95,8 +95,8 @@ WebUI 的完整功能介绍（各页面详解、配置中心、日志查看、�
 ### 手动安装（可选）
 
 ```bash
-# 克隆项目并创建虚拟环境
-git clone https://github.com/MineJPGcraft/UniBot
+# 克隆项目（含 WebUi 子模块）并创建虚拟环境
+git clone --recurse-submodules https://github.com/MineJPGcraft/UniBot
 cd UniBot
 
 # 安装依赖（WebUI 依赖已包含在主依赖中）
@@ -118,7 +118,7 @@ UniBot就会开始在后台运行
 ### Docker compose 安装
 安装 Docker 和 compose 之后运行
 ```bash
-git clone https://github.com/MineJPGcraft/UniBot
+git clone --recurse-submodules https://github.com/MineJPGcraft/UniBot
 cd UniBot
 docker compose up -d
 ```

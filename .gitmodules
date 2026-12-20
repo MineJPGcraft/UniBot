@@ -1,0 +1,4 @@
+[submodule "WebUi"]
+	path = WebUi
+	url = https://github.com/MineJPGcraft/UniBot.WebUi.git
+	branch = main
