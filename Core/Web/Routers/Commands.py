@@ -45,6 +45,7 @@ async def get_commands() -> dict:
         record = records.get(owner_id)
         metadata = record.metadata if record is not None else None
         custom = command_id.startswith(CUSTOM_COMMAND_ID_PREFIX)
+        builtin = manager.is_builtin(command_id)
         commands.append(
             {
                 'id': command_id,
@@ -54,11 +55,12 @@ async def get_commands() -> dict:
                 'extension_id': owner_id,
                 'extension_name': str(metadata.name) if metadata else owner_id,
                 'enabled': manager.is_enabled(command_id, command),
+                'builtin': builtin,
                 'editable': (
                     service is not None and service.running and service.get_custom_command(command.name) is not None
                 )
                 if custom
-                else not configure.commands_load_failed,
+                else not builtin and not configure.commands_load_failed,
             }
         )
     return {
@@ -82,6 +84,8 @@ async def update_command_status(command_id: str, body: CommandStatusUpdate) -> d
             enabled = await manager.set_enabled(command_id, body.enabled)
     except KeyError as error:
         raise HTTPException(404, text('commands.not_found')) from error
+    except CommandError as error:
+        raise HTTPException(409, text('commands.builtin_managed_by_extension')) from error
     except StorageError as error:
         logger.error(f'指令开关写入失败：{error}')
         raise HTTPException(500, text('commands.write_failed')) from error

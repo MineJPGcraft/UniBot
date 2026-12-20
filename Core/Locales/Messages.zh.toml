@@ -90,6 +90,8 @@ send_error = "向服务器 [{server_flag}] 发送指令失败：{error}"
 
 [core.commands.custom]
 execution_failed = "服务器 [{server}] 的自定义指令执行失败！"
+binding_required = "请先绑定 Minecraft 玩家名再使用此指令。"
+parameters_changed = "此指令的参数设置已修改，请重载扩展后再使用。"
 
 [core.commands.help]
 description = "查看所有可用命令的帮助信息。"

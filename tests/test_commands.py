@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from nonebot.rule import Rule
 
+from Core import Constants
 from Core.Builtin.Commands.Help import HelpCommand
 from Core.Builtin.Models.CustomCommands import CustomCommand, CustomCommandSettings
 from Core.Builtin.Services.CustomCommands import ConfiguredCommand
@@ -20,6 +21,7 @@ from Core.Config import config
 from Core.Constants import CUSTOM_COMMANDS_SERVICE_NAME
 from Core.Extension import Command, CommandError, StorageError, extension_manager
 from Core.I18n import text
+from Core.RuntimeState import runtime_state
 from Core.Web.Routers.Auth import get_current_user
 from Core.Web.Routers.Commands import router as commands_router
 
@@ -229,6 +231,62 @@ def test_reply_template_placeholders(load_custom_command_service, monkeypatch):
             CustomCommand.model_validate({**COMMAND, 'action': {**COMMAND['action'], 'reply': invalid}})
 
 
+def test_custom_command_parameters_and_sender_player(load_custom_command_service, monkeypatch):
+    server = SimpleNamespace(send_rcon_command=AsyncMock(return_value='Done'))
+    service = SimpleNamespace(servers={'survival': server})
+    session = SimpleNamespace(user=SimpleNamespace(id='123'), self_id='456')
+    configuration = load_custom_command_service(service)
+    monkeypatch.setattr(config, 'command_minecraft_whitelist', ['say'])
+    monkeypatch.setattr(runtime_state, 'player_service', None)
+    command = CustomCommand.model_validate(
+        {
+            **COMMAND,
+            'admin_only': False,
+            'require_binding': True,
+            'parameters': ['count', 'note'],
+            'action': {
+                **COMMAND['action'],
+                'command': 'say {sender_player} {count} {note} {color:"red"}',
+                'reply': '{sender_player}|{count}|{note}|{server}|{response}',
+            },
+        }
+    )
+    node = register_custom_command(configuration, command)
+    matcher = extension_manager.command_manager.build()[0].command()
+    prefix = (matcher.prefixes or [''])[0]
+    result = matcher.parse(f'{prefix}online 3 "hello world"')
+    assert result.matched
+    assert not matcher.parse(f'{prefix}online 3').matched
+    assert asyncio.run(node.handler(session, result)) == text('core.commands.custom.binding_required')
+    server.send_rcon_command.assert_not_awaited()
+
+    monkeypatch.setattr(runtime_state, 'player_service', SimpleNamespace(players={'123': ['Steve', 'Alex']}))
+    assert asyncio.run(node.handler(session, result)) == 'Steve|3|hello world|survival|Done'
+    server.send_rcon_command.assert_awaited_once_with(command='say Steve 3 hello world {color:"red"}')
+
+    monkeypatch.setattr(runtime_state, 'player_service', None)
+    optional = command.model_copy(update={'require_binding': False})
+    assert asyncio.run(configuration.save_custom_commands((optional,), configuration.snapshot.revision))
+    assert asyncio.run(node.handler(session, result)) == '|3|hello world|survival|Done'
+    server.send_rcon_command.assert_awaited_with(command='say  3 hello world {color:"red"}')
+
+    reordered = optional.model_copy(update={'parameters': ('note', 'count')})
+    assert asyncio.run(configuration.save_custom_commands((reordered,), configuration.snapshot.revision))
+    server.send_rcon_command.reset_mock()
+    assert asyncio.run(node.handler(session, result)) == text('core.commands.custom.parameters_changed')
+    server.send_rcon_command.assert_not_awaited()
+
+
+def test_custom_command_parameter_validation():
+    for names in (['sender_player'], ['server'], ['response'], ['x', 'x'], ['1x']):
+        with pytest.raises(ValueError, match='parameters'):
+            CustomCommand.model_validate({**COMMAND, 'parameters': names})
+    with pytest.raises(ValueError, match='名称必须固定'):
+        CustomCommand.model_validate(
+            {**COMMAND, 'parameters': ['verb'], 'action': {**COMMAND['action'], 'command': '{verb} list'}}
+        )
+
+
 def test_write_failure_keeps_active_commands(configuration, monkeypatch):
     settings = CustomCommandSettings(commands=(CustomCommand.model_validate(COMMAND),))
     saved = asyncio.run(configuration.save_custom_commands(settings.commands, configuration.snapshot.revision))
@@ -376,7 +434,7 @@ def test_disabled_custom_service_leaves_registered_commands_editable(load_custom
     assert load_custom_command_service() is None
 
     manager = extension_manager.command_manager
-    command_id = 'builtin:weather'
+    command_id = 'extension:Weather:weather'
     command = type('WeatherCommand', (Command,), {'name': 'weather'})()
     manager.register_command(command, command_id)
 
@@ -387,3 +445,30 @@ def test_disabled_custom_service_leaves_registered_commands_editable(load_custom
     assert client.get('/api/commands/custom').status_code == 503
     assert client.patch(f'/api/commands/{command_id}', json={'enabled': False}).status_code == 200
     assert not manager.is_enabled(command_id, command)
+
+
+def test_builtin_command_is_controlled_by_its_extension(monkeypatch):
+    loader = extension_manager.loader
+    help_path = Path(__file__).resolve().parents[1] / 'Core' / 'Builtin' / 'Commands' / 'Help.py'
+    monkeypatch.setattr(loader, '_discover', lambda: loader._discover_single_file(help_path, builtin=True))
+    previous_settings = 'disabled_commands = ["builtin:help"]\n'
+    Constants.COMMANDS_CONFIG_PATH.write_text(previous_settings, encoding='Utf-8')
+    extension_manager.load()
+
+    app = FastAPI()
+    app.include_router(commands_router)
+    app.dependency_overrides[get_current_user] = lambda: {'role': 'admin'}
+    client = TestClient(app)
+    entry = client.get('/api/commands').json()['data']['commands'][0]
+    assert entry['id'] == 'builtin:help'
+    assert entry['extension_id'] == 'Help'
+    assert entry['builtin'] and entry['enabled'] and not entry['editable']
+    for enabled in (False, True):
+        response = client.patch('/api/commands/builtin:help', json={'enabled': enabled})
+        assert response.status_code == 409
+        assert response.json()['detail'] == text('api.commands.builtin_managed_by_extension')
+    assert Constants.COMMANDS_CONFIG_PATH.read_text(encoding='Utf-8') == previous_settings
+
+    extension_manager.set_enabled('Help', False)
+    extension_manager.load()
+    assert client.get('/api/commands').json()['data']['commands'] == []

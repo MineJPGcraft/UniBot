@@ -128,6 +128,7 @@ rate_limited = "请求过于频繁，已封禁 {remain} 秒"
 [api.commands]
 custom_service_unavailable = "自定义指令服务不可用。"
 not_found = "指令已移除，请刷新列表。"
+builtin_managed_by_extension = "内置指令随来源扩展启停。请在扩展管理中操作。"
 name_conflict = "以下名称与现有指令或别名冲突：{names}"
 configuration_conflict = "指令配置已更新或当前不可写，请刷新页面后重试。"
 write_failed = "无法保存指令配置。"

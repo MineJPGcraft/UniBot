@@ -90,6 +90,8 @@ send_error = "Failed to send the command to server [{server_flag}]: {error}"
 
 [core.commands.custom]
 execution_failed = "Could not execute the custom command on server [{server}]."
+binding_required = "Bind a Minecraft player name before using this command."
+parameters_changed = "This command's parameters have changed. Reload extensions before using it."
 
 [core.commands.help]
 description = "Show help for all available commands."

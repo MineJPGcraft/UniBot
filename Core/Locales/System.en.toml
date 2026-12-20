@@ -128,6 +128,7 @@ rate_limited = "Too many requests, banned for {remain} seconds"
 [api.commands]
 custom_service_unavailable = "The custom command service is unavailable."
 not_found = "This command was removed. Refresh the list and retry."
+builtin_managed_by_extension = "Built-in commands are controlled by their source extension. Use Extension Management to enable or disable it."
 name_conflict = "These names conflict with existing commands or aliases: {names}"
 configuration_conflict = "The command settings changed or are unavailable for editing. Refresh the page and retry."
 write_failed = "Could not save the command settings."

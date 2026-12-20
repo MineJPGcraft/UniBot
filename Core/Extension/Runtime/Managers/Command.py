@@ -21,7 +21,7 @@ from Core.Logging import exception_logger, logger
 from Core.Rules import command_group_rule
 from Core.Utils import turn_message_text
 
-from ...Command import _NAME_PATTERN, UNSET, Command, Handler, SubCommand
+from ...Command import _NAME_PATTERN, BUILTIN_PREFIX, UNSET, Command, Handler, SubCommand
 from ...Errors import CommandError, CommandFieldError
 from ...Extension import ExtensionState
 from ..Configure import Configure
@@ -106,13 +106,19 @@ class CommandManager:
     def get_command_owner(self, command_id: str) -> str:
         return self._registry.owner_of(command_id)
 
+    @staticmethod
+    def is_builtin(command_id: str) -> bool:
+        return command_id.startswith(f'{BUILTIN_PREFIX}{CommandManager.command_id_separator}')
+
     def is_enabled(self, command_id: str, command: Command) -> bool:
-        return self._configure.is_command_enabled(command_id) and command.is_enabled()
+        return (self.is_builtin(command_id) or self._configure.is_command_enabled(command_id)) and command.is_enabled()
 
     async def set_enabled(self, command_id: str, enabled: bool) -> bool | None:
         """保存已注册指令的全局开关。"""
         if command_id not in self._registry:
             raise KeyError(command_id)
+        if self.is_builtin(command_id):
+            raise CommandError(f'Built-in command {command_id} is controlled by its extension.')
         return await self._configure.set_command_enabled(command_id, enabled)
 
     def get_enabled_commands(self) -> list[Command]:
